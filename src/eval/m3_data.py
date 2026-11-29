@@ -401,6 +401,12 @@ def _apply_split_pin(
         return False
     manifest = read_split_manifest(checkpoint_dir)
     if manifest is None:
+        sidecar = Path(checkpoint_dir) / "model_config.json"
+        if sidecar.is_file():
+            raise ValueError(
+                "no split manifest beside checkpoint "
+                f"{checkpoint_dir}; refusing an unpinned split"
+            )
         _LOG.warning(
             "no split manifest beside checkpoint; split_pinned=false"
         )

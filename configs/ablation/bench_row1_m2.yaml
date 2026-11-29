@@ -1,6 +1,6 @@
 # Ablation row 1: M2 legacy checkpoint (fair knobs vs other ablation rows).
-#   python -u scripts/run_m3_benchmark.py --config configs/ablation/bench_row1_m2.yaml \
-#     --real-config configs/real_m2.yaml
+#   python -u scripts/run_m3_benchmark.py --config configs/ablation/bench_row1_m2.yaml
+real_config: configs/real_m2.yaml
 data:
   processed_dir: data/processed/m2
   checkpoint: artifacts/m2/checkpoints/best_score_net.eqx

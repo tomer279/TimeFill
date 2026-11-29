@@ -149,6 +149,7 @@ class BeijingCsvLoader:
         rows = _read_csv_rows(Path(path))
         if not rows:
             raise ValueError(f"CSV has no data rows: {path}")
+        _assert_single_station(rows, self.load_spec, Path(path))
         entity_id = _infer_entity_id(rows, self.load_spec, Path(path))
         stamps, values, masks = _rows_to_arrays(rows, self.load_spec)
         return _resample_hourly(entity_id, stamps, values, masks)
@@ -186,6 +187,47 @@ def _read_csv_rows(path: Path) -> list[dict[str, str]]:
     """
     with path.open(newline="", encoding="utf-8") as handle:
         return list(csv.DictReader(handle))
+
+
+def _assert_single_station(
+        rows: list[dict[str, str]],
+        load_spec: BeijingLoadSpec,
+        path: Path,
+) -> None:
+    """Raise when one CSV mixes more than one station id.
+
+    Parameters
+    ----------
+    rows : list of dict
+        CSV rows.
+    load_spec : BeijingLoadSpec
+        Provides ``station_column``.
+    path : pathlib.Path
+        File name used in the error.
+
+    Raises
+    ------
+    ValueError
+        When two or more distinct station ids appear.
+    """
+    column = load_spec.station_column
+    if column not in rows[0]:
+        return
+    labels: list[str] = []
+    seen: set[str] = set()
+    for row in rows:
+        text = str(row.get(column, "")).strip()
+        if not text or text in seen:
+            continue
+        seen.add(text)
+        labels.append(text)
+    if len(labels) <= 1:
+        return
+    listed = ", ".join(repr(label) for label in labels)
+    raise ValueError(
+        f"CSV has multiple stations in column {column!r}: {listed}. "
+        f"Keep one site per file ({path.name})."
+    )
 
 
 def _infer_entity_id(

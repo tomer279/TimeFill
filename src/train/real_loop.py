@@ -754,6 +754,11 @@ class M2Trainer:
                 "parameterization": (
                     self.config.train.protocol.parameterization
                 ),
+                "observed_mode": self.config.sample.observed_mode,
+                "sample_t_eps": resolve_sample_t_eps(
+                    self.config.sample.t_eps,
+                    self.config.train.protocol.t_eps,
+                ),
                 "arch_version": 2 if arch == "tcn_v2" else 1,
             },
         )

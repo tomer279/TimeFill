@@ -3,6 +3,7 @@
 import math
 
 import jax.numpy as jnp
+import numpy as np
 
 from src.data.schema import MASK_MISSING, MASK_OBSERVED
 from src.eval.metrics import (
@@ -76,6 +77,25 @@ def _all_observed_tensors() -> EvalTensors:
         (_BATCH, _K, _SEQ, _FEAT),
     )
     return EvalTensors(truth=truth, mean=mean, samples=samples, mask=mask)
+
+
+def test_empirical_crps_matches_pairwise_at_small_k() -> None:
+    """Sorted CRPS matches the K×K formula on a tiny non-degenerate ensemble."""
+    rng = np.random.default_rng(0)
+    samples_np = rng.normal(size=(2, 5, 3, 2)).astype(np.float32)
+    truth_np = rng.normal(size=(2, 3, 2)).astype(np.float32)
+    mask = np.zeros_like(truth_np, dtype=np.float32)
+    tensors = EvalTensors(
+        truth=jnp.asarray(truth_np),
+        mean=jnp.mean(jnp.asarray(samples_np), axis=1),
+        samples=jnp.asarray(samples_np),
+        mask=jnp.asarray(mask),
+    )
+    delta = samples_np[:, :, None, :, :] - samples_np[:, None, :, :, :]
+    spread = 0.5 * np.mean(np.abs(delta), axis=(1, 2))
+    abs_err = np.mean(np.abs(samples_np - truth_np[:, None, :, :]), axis=1)
+    expected = float(np.mean(abs_err - spread))
+    assert abs(float(empirical_crps(tensors)) - expected) < 1.0e-5
 
 
 def test_all_observed_mask_metrics_are_nan() -> None:

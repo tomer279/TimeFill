@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import importlib.util
 from pathlib import Path
 
 import numpy as np
@@ -93,3 +94,35 @@ def test_prepare_refuses_frozen_artifact_dir() -> None:
         paths = resolve_artifact_paths(artifact_dir)
         with pytest.raises(RuntimeError, match="frozen claim dir"):
             _assert_not_frozen_artifact_dir(paths)
+
+
+def _prepare_module():
+    """Load ``scripts/prepare_m2_data.py``."""
+    path = _REPO / "scripts" / "prepare_m2_data.py"
+    spec = importlib.util.spec_from_file_location("prepare_m2_data_test", path)
+    if spec is None or spec.loader is None:
+        raise RuntimeError(f"cannot load {path}")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_prepare_layout_uses_yaml_stride_and_split() -> None:
+    """YAML stride and split mode are the defaults; the flag overrides."""
+    layout = _prepare_module().resolve_prepare_layout
+    spec, mode = layout({"seq_len": 64, "stride": 32, "split_mode": "entity"}, None)
+    assert spec.stride == 32
+    assert spec.seq_len == 64
+    assert mode == "entity"
+    _spec, overridden = layout(
+        {"seq_len": 64, "stride": 64, "split_mode": "entity"},
+        "index",
+    )
+    assert overridden == "index"
+
+
+def test_prepare_layout_refuses_overlap_with_index_split() -> None:
+    """Shuffled overlapping windows would leak test hours into training."""
+    layout = _prepare_module().resolve_prepare_layout
+    with pytest.raises(ValueError, match="split_mode=index"):
+        layout({"seq_len": 64, "stride": 32, "split_mode": "entity"}, "index")

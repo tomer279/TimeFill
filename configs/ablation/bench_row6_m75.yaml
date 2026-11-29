@@ -1,6 +1,6 @@
 # Ablation row 6: full M7.5 checkpoint (same cheap knobs as other rows).
-#   python -u scripts/run_m3_benchmark.py --config configs/ablation/bench_row6_m75.yaml \
-#     --real-config configs/real_m7_5.yaml
+#   python -u scripts/run_m3_benchmark.py --config configs/ablation/bench_row6_m75.yaml
+real_config: configs/real_m7_5.yaml
 data:
   processed_dir: data/processed/m2
   checkpoint: artifacts/m7_5/train/checkpoints/best_score_net.eqx

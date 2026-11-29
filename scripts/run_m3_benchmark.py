@@ -3,13 +3,13 @@
 Prerequisites
 -------------
 - Processed windows from ``scripts/prepare_m2_data.py``.
-- M2 checkpoint + scaler at paths in ``configs/bench_m3.yaml``.
-- SDE / score-net knobs from ``configs/real_m2.yaml`` (not retrained here).
+- Checkpoint + scaler at paths in the bench YAML.
+- Train / sampler knobs from the bench YAML ``real_config`` key.
 
 Example
 -------
 python scripts/run_m3_benchmark.py --config configs/bench_m3.yaml
-python scripts/run_m3_benchmark.py --config configs/bench_m3.yaml --smoke
+python scripts/run_m3_benchmark.py --config configs/bench_m7_5.yaml --overwrite
 """
 
 from __future__ import annotations
@@ -51,12 +51,13 @@ from src.eval.m3_table import (
     write_per_feature_csv,
 )
 from src.sample.reverse_sde import resolve_sample_t_eps
-from src.train.artifacts import load_checkpoint_with_config
+from src.train.artifacts import load_checkpoint_with_config, load_model_config
 # pylint: enable=wrong-import-position
 
 _DEFAULT_BENCH = _REPO_ROOT / "configs" / "bench_m3.yaml"
 _DEFAULT_REAL = _REPO_ROOT / "configs" / "real_m2.yaml"
 _DEFAULT_POINT_ESTIMATE = "mean"
+_T_EPS_ABS_TOL = 1.0e-12
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
@@ -82,13 +83,18 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument(
         "--real-config",
         type=Path,
-        default=_DEFAULT_REAL,
-        help="Path to real_m2 YAML (SDE / t_eps / architecture)",
+        default=None,
+        help="Override the bench YAML real_config key",
     )
     parser.add_argument(
         "--smoke",
         action="store_true",
         help="Use smoke.max_windows / K / solver_steps (and smoke.split)",
+    )
+    parser.add_argument(
+        "--overwrite",
+        action="store_true",
+        help="Replace files in a non-empty artifact_dir",
     )
     return parser.parse_args(argv)
 
@@ -539,6 +545,7 @@ def load_impute_context(
         Ready for ``ReverseSDEImputer``.
     """
     real_cfg = load_real_m2_config(real_config_path)
+    _assert_sidecar_matches(plan.paths.checkpoint, real_cfg)
     key = jax.random.PRNGKey(real_cfg.train.protocol.seed)
     model = load_checkpoint_with_config(
         plan.paths.checkpoint,
@@ -555,6 +562,109 @@ def load_impute_context(
         observed_mode=str(real_cfg.sample.observed_mode),
         parameterization=str(protocol.parameterization),
     ).build()
+
+
+def resolve_real_config_path(
+        raw: Mapping[str, Any],
+        cli_path: Path | None,
+        repo_root: Path,
+) -> Path:
+    """Return the real YAML path: CLI override, else the bench key, else M2.
+
+    Parameters
+    ----------
+    raw : Mapping
+        Parsed bench YAML.
+    cli_path : pathlib.Path or None
+        ``--real-config`` when the user passed it.
+    repo_root : pathlib.Path
+        Repository root for relative paths.
+
+    Returns
+    -------
+    pathlib.Path
+        Absolute path to the real-data YAML.
+    """
+    if cli_path is not None:
+        chosen = Path(cli_path)
+    else:
+        pinned = raw.get("real_config")
+        chosen = Path(str(pinned)) if pinned else _DEFAULT_REAL
+    if chosen.is_absolute():
+        return chosen
+    return repo_root / chosen
+
+
+def refuse_nonempty_artifact_dir(path: Path, overwrite: bool) -> None:
+    """Raise when ``path`` already holds files and ``overwrite`` is false.
+
+    Parameters
+    ----------
+    path : pathlib.Path
+        Benchmark ``artifact_dir``.
+    overwrite : bool
+        True when the user passed ``--overwrite``.
+
+    Raises
+    ------
+    FileExistsError
+        When the directory exists and is not empty.
+    """
+    if overwrite or not path.exists():
+        return
+    if any(path.iterdir()):
+        raise FileExistsError(
+            f"{path} is not empty; pass --overwrite to replace its files"
+        )
+
+
+def _assert_sidecar_matches(checkpoint: Path, real_cfg: Any) -> None:
+    """Raise when ``model_config.json`` disagrees with ``real_cfg``.
+
+    Missing sidecar, or keys an older sidecar never stored, are skipped.
+    """
+    path = checkpoint.parent / "model_config.json"
+    if not path.is_file():
+        return
+    payload = load_model_config(path)
+    protocol = real_cfg.train.protocol
+    _match_saved(
+        payload,
+        "parameterization",
+        str(protocol.parameterization),
+        path,
+    )
+    _match_saved(
+        payload,
+        "observed_mode",
+        str(real_cfg.sample.observed_mode),
+        path,
+    )
+    if "sample_t_eps" not in payload:
+        return
+    wanted = resolve_sample_t_eps(real_cfg.sample.t_eps, protocol.t_eps)
+    saved = float(payload["sample_t_eps"])
+    if abs(saved - wanted) > _T_EPS_ABS_TOL:
+        raise ValueError(
+            "checkpoint sample_t_eps "
+            f"{saved!r} != real config {wanted!r} ({path})"
+        )
+
+
+def _match_saved(
+        payload: Mapping[str, Any],
+        key: str,
+        wanted: str,
+        path: Path,
+) -> None:
+    """Raise when ``payload[key]`` is present and differs from ``wanted``."""
+    if key not in payload:
+        return
+    saved = str(payload[key])
+    if saved != wanted:
+        raise ValueError(
+            f"checkpoint {key} {saved!r} != real config {wanted!r} ({path})"
+        )
 
 
 def _expand_seed_pairs(seeds_raw: Mapping[str, Any]) -> tuple[SeedPair, ...]:
@@ -598,12 +708,19 @@ def main(argv: list[str] | None = None) -> list[dict]:
     """
     args = parse_args(argv)
     loader = BenchM3ConfigLoader(_REPO_ROOT)
-    plan = loader.resolve(loader.load(args.config), smoke=bool(args.smoke))
+    raw = loader.load(args.config)
+    plan = loader.resolve(raw, smoke=bool(args.smoke))
+    real_config = resolve_real_config_path(raw, args.real_config, _REPO_ROOT)
+    refuse_nonempty_artifact_dir(
+        plan.paths.artifact_dir,
+        overwrite=bool(args.overwrite),
+    )
     print(
-        f"{plan.describe()}; seed_pairs={len(plan.seed_pairs)}"
+        f"{plan.describe()}; real_config={real_config}; "
+        f"seed_pairs={len(plan.seed_pairs)}"
     )
     data = load_data_bundle(plan)
-    context = load_impute_context(plan, args.real_config)
+    context = load_impute_context(plan, real_config)
     rows, features, panel_view = _run_seed_grid(plan, data, context)
     paths = M3ArtifactPaths(plan.paths.artifact_dir)
     paths.ensure()

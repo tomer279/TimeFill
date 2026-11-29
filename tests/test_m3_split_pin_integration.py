@@ -159,3 +159,21 @@ def test_matching_manifest_sets_split_pinned_true(
     truncated = bundle.truncate(1)
     assert truncated.split_pinned is True
     assert truncated.n_windows() == 1
+
+
+def test_sidecar_without_manifest_refuses_load(tmp_path: Path) -> None:
+    """A model sidecar with no split pin is an unpinned new checkpoint."""
+    processed_dir, _split = _write_processed(tmp_path, seed=_SEED)
+    ckpt_dir = tmp_path / "checkpoints"
+    ckpt_dir.mkdir()
+    (ckpt_dir / "model_config.json").write_text("{}", encoding="utf-8")
+    scaler = _fit_scaler(processed_dir)
+    request = SplitLoadRequest(
+        processed_dir=processed_dir,
+        scaler=scaler,
+        split_name="test",
+        max_windows=None,
+        checkpoint_dir=ckpt_dir,
+    )
+    with pytest.raises(ValueError, match="split manifest"):
+        load_split_window_bundle(request)

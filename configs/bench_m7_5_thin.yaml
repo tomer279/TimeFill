@@ -1,7 +1,8 @@
 # WP7 Phase 3 thin bench: one seed pair on test (full K/steps/protocols).
 # Use after the 3×3 grid proved too slow; expand seeds once this finishes.
-#   python -u scripts/run_m3_benchmark.py --config configs/bench_m7_5_thin.yaml \
-#     --real-config configs/real_m7_5.yaml
+#   python -u scripts/run_m3_benchmark.py --config configs/bench_m7_5_thin.yaml
+# real_config is pinned here. --real-config overrides it.
+real_config: configs/real_m7_5.yaml
 
 data:
   processed_dir: data/processed/m2

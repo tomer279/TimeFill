@@ -1,7 +1,7 @@
 """Prepare M2 Beijing windows: raw CSVs → ``data/processed/m2/windows.npz``.
 
 Reads ``configs/real_m2.yaml`` ``data`` knobs, loads site CSVs, builds
-non-overlapping regular-grid windows, writes values / native masks /
+regular-grid windows (``data.stride``), writes values / native masks /
 entity ids and deterministic train/val/test indices.
 
 Does not download data (see ``docs/EVAL.md`` fetch steps).
@@ -62,8 +62,8 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument(
         "--split-mode",
         choices=("entity", "index"),
-        default="entity",
-        help="entity hold-out (default) or shuffled window indices",
+        default=None,
+        help="Override data.split_mode from the YAML",
     )
     return parser.parse_args(argv)
 
@@ -91,15 +91,55 @@ def load_data_section(config_path: Path) -> Mapping[str, Any]:
     return data
 
 
-def build_and_save(data: Mapping[str, Any], split_mode: str) -> Path:
+def resolve_prepare_layout(
+        data: Mapping[str, Any],
+        split_mode_flag: str | None,
+) -> tuple[WindowSpec, str]:
+    """Return window geometry and the split mode for one prepare run.
+
+    Parameters
+    ----------
+    data : Mapping of str to Any
+        ``data`` section from the YAML.
+    split_mode_flag : str or None
+        CLI override. ``None`` uses ``data.split_mode``.
+
+    Returns
+    -------
+    spec : WindowSpec
+        ``seq_len`` and ``stride`` from the YAML.
+    split_mode : str
+        ``entity`` or ``index``.
+
+    Raises
+    ------
+    ValueError
+        When overlapping windows would be shuffled into train and test.
+    """
+    seq_len = int(data["seq_len"])
+    stride = int(data.get("stride", seq_len))
+    if split_mode_flag is None:
+        split_mode = str(data.get("split_mode", "entity"))
+    else:
+        split_mode = str(split_mode_flag)
+    if stride < seq_len and split_mode == "index":
+        raise ValueError(
+            "refusing overlapping windows with split_mode=index "
+            f"(stride={stride}, seq_len={seq_len}); "
+            "use split_mode=entity or stride=seq_len"
+        )
+    return WindowSpec(seq_len=seq_len, stride=stride), split_mode
+
+
+def build_and_save(data: Mapping[str, Any], split_mode: str | None) -> Path:
     """Load raw CSVs, window, split, and write the processed NPZ.
 
     Parameters
     ----------
     data : Mapping of str to Any
         ``data`` section from ``real_m2.yaml``.
-    split_mode : str
-        ``entity`` or ``index``.
+    split_mode : str or None
+        CLI override, or ``None`` to use ``data.split_mode``.
 
     Returns
     -------
@@ -109,7 +149,7 @@ def build_and_save(data: Mapping[str, Any], split_mode: str) -> Path:
     feature_names = tuple(
         data.get("feature_names", list(default_beijing_features()))
     )
-    seq_len = int(data["seq_len"])
+    window_spec, split_mode = resolve_prepare_layout(data, split_mode)
     paths = RealDataPaths(
         raw_dir=_REPO_ROOT / str(data["raw_dir"]),
         processed_dir=_REPO_ROOT / str(data["processed_dir"]),
@@ -117,9 +157,7 @@ def build_and_save(data: Mapping[str, Any], split_mode: str) -> Path:
     )
     loader = BeijingCsvLoader(BeijingLoadSpec(feature_names=feature_names))
     sites = loader.load_directory(paths)
-    dataset = RealWindowBuilder(
-        WindowSpec(seq_len=seq_len, stride=seq_len)
-    ).build(sites)
+    dataset = RealWindowBuilder(window_spec).build(sites)
     fractions = SplitFractions(
         train=float(data["train_fraction"]),
         val=float(data["val_fraction"]),
@@ -135,6 +173,13 @@ def build_and_save(data: Mapping[str, Any], split_mode: str) -> Path:
     if use_entity:
         split = splitter.split_by_entity(dataset.entity_ids)
     else:
+        if window_spec.stride < window_spec.seq_len:
+            raise ValueError(
+                "refusing overlapping windows with an index split "
+                f"(stride={window_spec.stride}, "
+                f"seq_len={window_spec.seq_len}, "
+                f"n_entities={n_entities})"
+            )
         split = splitter.split_by_index(dataset.shape()[0])
     out_dir = save_processed_dataset(dataset, split, paths)
     print(f"Wrote processed M2 windows to {out_dir}")

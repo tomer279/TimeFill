@@ -48,10 +48,8 @@ from src.data.schema import (
 )
 
 _SAMPLE_AXIS = 1
-_PAIR_AXIS_A = 1
-_PAIR_AXIS_B = 2
 _MASK_COMPARE_TOL = 0.5
-_HALF = 2.0
+_TWO = 2.0
 _LEVEL_50 = 0.5
 _LEVEL_90 = 0.9
 _COVERAGE_LEVELS = (_LEVEL_50, _LEVEL_90)
@@ -540,15 +538,26 @@ def _cell_crps(tensors: EvalTensors) -> jnp.ndarray:
         jnp.abs(tensors.samples - truth_exp),
         axis=_SAMPLE_AXIS,
     )
-    delta = (
-        jnp.expand_dims(tensors.samples, axis=_PAIR_AXIS_B)
-        - jnp.expand_dims(tensors.samples, axis=_PAIR_AXIS_A)
-    )
-    spread = (_HALF ** -1) * jnp.mean(
-        jnp.abs(delta),
-        axis=(_PAIR_AXIS_A, _PAIR_AXIS_B),
-    )
+    spread = _sorted_pairwise_mean(tensors.samples) / _TWO
     return abs_err - spread
+
+
+def _sorted_pairwise_mean(samples: jnp.ndarray) -> jnp.ndarray:
+    """Mean pairwise absolute distance of draws along axis ``K``.
+
+    For sorted draws ``x_(i)`` (``i`` from 0), the mean of ``|x_a - x_b|``
+    over all pairs including the diagonal is
+    ``(2 / K^2) * sum_i (2 i - K + 1) x_(i)``.
+    """
+    ordered = jnp.sort(samples, axis=_SAMPLE_AXIS)
+    n_draws = ordered.shape[_SAMPLE_AXIS]
+    index = jnp.arange(n_draws, dtype=jnp.float32)
+    coeff = (_TWO * index) - jnp.float32(n_draws) + 1.0
+    weighted = jnp.sum(
+        ordered * coeff.reshape((1, n_draws, 1, 1)),
+        axis=_SAMPLE_AXIS,
+    )
+    return (_TWO / jnp.float32(n_draws * n_draws)) * weighted
 
 
 def _interval_inside(
@@ -559,7 +568,7 @@ def _interval_inside(
     if not 0.0 < level <= 1.0:
         raise ValueError(f"level must be in (0, 1], got {level}")
     tensors.validate_shapes()
-    tail = (1.0 - level) / _HALF
+    tail = (1.0 - level) / _TWO
     low = jnp.quantile(tensors.samples, tail, axis=_SAMPLE_AXIS)
     high = jnp.quantile(tensors.samples, 1.0 - tail, axis=_SAMPLE_AXIS)
     return (tensors.truth >= low) & (tensors.truth <= high)

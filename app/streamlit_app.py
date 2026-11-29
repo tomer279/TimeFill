@@ -462,6 +462,7 @@ def _render_charts(
         result: SessionImputeResult,
         feature_names: tuple[str, ...],
         overlay: bool,
+        windows: AdaptedWindows,
 ) -> None:
     """Render gap + mean±band charts for one window / feature.
 
@@ -473,6 +474,8 @@ def _render_charts(
         Frozen feature labels.
     overlay : bool
         Whether to overlay posterior samples.
+    windows : AdaptedWindows
+        Windows for this fill. ``valid_len`` drops right-pad steps.
     """
     st.subheader("Charts")
     window_idx = st.number_input(
@@ -492,6 +495,9 @@ def _render_charts(
     samples = None
     if overlay:
         samples = result.tensors.samples[win, :, :, feat_idx]
+    real_len = None
+    if windows.valid_len is not None:
+        real_len = int(windows.valid_len[win])
     request = SeriesPlotRequest(
         observations=result.context.observations[win, :, feat_idx],
         mask=result.context.m_eval[win, :, feat_idx],
@@ -500,6 +506,7 @@ def _render_charts(
         quantile_high=result.tensors.quantiles[win, :, feat_idx, _Q_HIGH_INDEX],
         samples=samples,
         feature_name=feature_name,
+        real_len=real_len,
     )
     st.plotly_chart(figure_original_with_gaps(request), width="stretch")
     st.plotly_chart(figure_imputed_mean_bands(request), width="stretch")
@@ -905,6 +912,7 @@ def _render_impute_section(context: ImputeSectionContext) -> None:
             result,
             tuple(feature_names),
             context.overlay_enabled(),
+            result_windows,
         )
         _render_downloads(result, result_windows, cap_knob)
 

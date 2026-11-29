@@ -1,6 +1,6 @@
 # Ablation row 3: WP1+WP2 short train.
-#   python -u scripts/run_m3_benchmark.py --config configs/ablation/bench_row3_wp1_wp2.yaml \
-#     --real-config configs/ablation/real_wp1_wp2.yaml
+#   python -u scripts/run_m3_benchmark.py --config configs/ablation/bench_row3_wp1_wp2.yaml
+real_config: configs/ablation/real_wp1_wp2.yaml
 data:
   processed_dir: data/processed/m2
   checkpoint: artifacts/m7_5/ablation/wp1_wp2/checkpoints/best_score_net.eqx

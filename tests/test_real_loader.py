@@ -132,6 +132,16 @@ def test_window_shapes_b_t_f(window_dataset) -> None:
     assert batch.m.shape == batch.x.shape
 
 
+def test_loader_rejects_multi_station_csv(tmp_path: Path) -> None:
+    """One CSV with two station ids is refused instead of merged."""
+    path = tmp_path / "mixed.csv"
+    _write_site_csv(path, "SiteA", 4, gap_hour=0)
+    text = path.read_text(encoding="utf-8").replace("SiteA", "SiteB", 1)
+    path.write_text(text, encoding="utf-8")
+    with pytest.raises(ValueError, match="multiple stations"):
+        BeijingCsvLoader(BeijingLoadSpec()).load_csv(path)
+
+
 def test_native_missing_sentinel_and_mask(tiny_raw_dir: Path) -> None:
     """Native NA cells become sentinel 0.0 with m_native == 0."""
     path = tiny_raw_dir / "site_a.csv"

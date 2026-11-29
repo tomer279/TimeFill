@@ -10,6 +10,9 @@
 #
 # Runner:
 #   python scripts/run_m3_benchmark.py --config configs/bench_m3.yaml
+# real_config is pinned below. --real-config overrides it.
+# A rerun into a non-empty artifact_dir needs --overwrite.
+real_config: configs/real_m2.yaml
 # CPU smoke (does not change protocols.mcar_rates / block_len):
 #   python scripts/run_m3_benchmark.py --config configs/bench_m3.yaml --smoke
 

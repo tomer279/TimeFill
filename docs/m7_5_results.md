@@ -132,12 +132,25 @@ linear only as cheap fallbacks when diffusion is unavailable.
   claim grid when quoting absolute MAE.
 - MAE vs M3 mixes mean (M3) and median (M7.5); prefer RMSE / CRPS.
 - Thin single-seed folder (`artifacts/m7_5/bench/`) is historical only.
+- Checkpoint selection stays on **normalized** CRPS
+  (`select_by: val_impute_crps`, 64 windows, `K=8`). The claim table is
+  original-unit and pooled, so CO (hundreds to thousands of µg/m³) dominates
+  RMSE and CRPS versus SO2 (about ten). Selection is not switched to
+  original units: that would keep the epoch that fits CO and ignore the
+  other pollutants. Per-feature numbers are in
+  `artifacts/m7_5/bench_grid/per_feature.csv`. At `K=8`, a close call
+  between epochs is mostly noise.
 
 ## Reproduce
 
+Bench YAMLs pin `real_config`. `--real-config` overrides that pin, and a
+sidecar `parameterization` / `observed_mode` / `sample_t_eps` that disagrees
+with the chosen file raises (older sidecars only stored `parameterization`).
+A folder that already has files needs `--overwrite`.
+
 ```text
 python scripts/train_m2_real.py --config configs/real_m7_5.yaml
-python -u scripts/run_m3_benchmark.py --config configs/bench_m7_5.yaml --real-config configs/real_m7_5.yaml
+python -u scripts/run_m3_benchmark.py --config configs/bench_m7_5.yaml --overwrite
 # → artifacts/m7_5/bench_grid/  (~33 h on the CPU used here)
 
 # optional thin smoke (does not overwrite bench_grid/):
@@ -152,6 +165,6 @@ python -u scripts/run_m3_benchmark.py --config configs/ablation/bench_row6_m75.y
 python scripts/assemble_m7_5_ablation.py
 ```
 
-Wrong `--real-config` can still run without error — pairings above are required.
+The bench YAML `real_config` key is the pairing. A disagreeing sidecar raises.
 
 Panel: `artifacts/m7_5/bench_grid/panels/comparison_timefill_locf_linear.png`.

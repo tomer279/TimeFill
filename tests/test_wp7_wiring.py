@@ -25,6 +25,7 @@ test_protocol_grid_includes_extra_block_lens
 from __future__ import annotations
 
 import importlib.util
+import json
 import sys
 from pathlib import Path
 from typing import Any
@@ -248,6 +249,56 @@ def test_load_impute_context_wraps_eps_parameterization(
     assert context.settings.t_eps == pytest.approx(_SAMPLE_T_EPS)
     assert context.settings.observed_mode == "frozen_clean"
     assert context.settings.diffusion_impl == "diagonal"
+
+
+def test_load_impute_context_refuses_sidecar_mismatch(tmp_path: Path) -> None:
+    """Sidecar parameterization that disagrees with the real YAML raises."""
+    bench = _bench_module()
+    ckpt = tmp_path / "checkpoints" / "best_score_net.eqx"
+    ckpt.parent.mkdir(parents=True)
+    (ckpt.parent / "model_config.json").write_text(
+        json.dumps(
+            {
+                "parameterization": "eps",
+                "observed_mode": "replace_noised",
+                "sample_t_eps": 1.0e-3,
+            }
+        ),
+        encoding="utf-8",
+    )
+    raw = _minimal_bench_raw(seeds={"mask": 0, "sample": 1})
+    raw["data"]["checkpoint"] = str(ckpt)
+    plan = bench.BenchM3ConfigLoader(REPO_ROOT).resolve(raw, False)
+    with pytest.raises(ValueError, match="parameterization"):
+        bench.load_impute_context(plan, REPO_ROOT / "configs" / "real_m2.yaml")
+
+
+def test_bench_yaml_pins_real_config_unless_overridden() -> None:
+    """``real_config`` in the bench file wins until ``--real-config`` is set."""
+    bench = _bench_module()
+    raw = bench.BenchM3ConfigLoader(REPO_ROOT).load(
+        REPO_ROOT / "configs" / "bench_m7_5.yaml"
+    )
+    pinned = bench.resolve_real_config_path(raw, None, REPO_ROOT)
+    assert pinned == (REPO_ROOT / "configs" / "real_m7_5.yaml")
+    override = bench.resolve_real_config_path(
+        raw,
+        Path("configs/real_m2.yaml"),
+        REPO_ROOT,
+    )
+    assert override == (REPO_ROOT / "configs" / "real_m2.yaml")
+
+
+def test_refuse_nonempty_artifact_dir(tmp_path: Path) -> None:
+    """A folder that already has files needs ``--overwrite``."""
+    bench = _bench_module()
+    filled = tmp_path / "artifacts"
+    filled.mkdir()
+    (filled / "metrics.csv").write_text("x", encoding="utf-8")
+    with pytest.raises(FileExistsError, match="overwrite"):
+        bench.refuse_nonempty_artifact_dir(filled, overwrite=False)
+    bench.refuse_nonempty_artifact_dir(filled, overwrite=True)
+    bench.refuse_nonempty_artifact_dir(tmp_path / "missing", overwrite=False)
 
 
 def test_protocol_grid_includes_extra_block_lens() -> None:

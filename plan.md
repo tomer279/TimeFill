@@ -218,7 +218,7 @@ extends the eval contract.
      re-benchmark
    - **B, app/data:** session binding, ingest rejects, honest export, a single
      imputer factory
-9. **M8 — Gap-regime routing** (thresholds from M7.5 evidence)
+9. **M8 — Gap-regime routing** (latency only; M7.5 hand-off has no quality split)
 10. **M9 — Evidence expansion** (pick one primary track; others optional)
 
 Detail, tasks, and exit criteria: **Post-v1 milestones (M6–M9, incl. M7.5)** below.
@@ -356,26 +356,48 @@ product-facing summary and points here for DoD.
 
 ### M8 — Gap-regime routing
 
-- **Goal:** Detect contiguous gap length and choose a policy — light / point
-  methods for short holes; full TimeFill (or a specialist) for medium / large
-  blocks — matching the evidence (M3, re-measured in M7.5) that linear is
-  strong on easy short MCAR while TimeFill wins on blocks and probabilistic
-  scores. If M7.5 closes the short-gap MAE gap, routing may reduce to a
-  latency / cost policy; document whichever is true.
+- **Goal:** A window-level switch between TimeFill and linear, documented as
+  a **latency** policy. The M7.5 hand-off
+  (`docs/m7_5_results.md`) already closed the quality question: TimeFill has
+  the lower MAE and the lower CRPS on MCAR 10/30/50% and on blocks of length
+  8 and 16 (MAE ratio vs linear about 0.71 down to 0.59). There is no regime
+  in that table where linear or LOCF wins. MCAR 10% is scattered hours, not
+  a contiguous-gap bucket; blocks of length 1, 2, and 4 were never scored.
+  Do not route from the single-seed M3 table.
+- **Default:** always TimeFill when an M7.5 checkpoint is loaded. Linear is
+  a fast fallback when the diffusion sampler is off, or when a measured
+  cutoff says a short **interior** gap is cheap enough. Right-pad cells
+  (`row_index < 0`) are not gaps.
 - **Tasks:**
-  1. Define small / medium / large thresholds (config-driven; document defaults).
-  2. Implement a router that assigns each gap (or window) a backend policy.
-  3. Baselines for short gaps (e.g. linear / LOCF); TimeFill for medium/large;
-     optional long-gap specialist or block-gap curriculum if time permits.
-  4. Benchmark vs single-policy TimeFill and vs LOCF/linear on the frozen M3
-     protocols (or a documented extension); report wins/losses honestly.
-  5. Optional Streamlit toggle: “auto route” vs “always TimeFill.”
-- **Exit criteria:** Documented routing contract + table or notes showing when
-  routing helps or hurts; runnable script or app path that applies the router.
-- **Walkthrough:** `docs/milestone_8_walkthrough.md` when work starts.
-- **Depends on:** **M7.5** (thresholds and "who wins where" come from the M7.5
-  multi-seed hand-off table, not the single-seed M3 table); M3 protocol
-  contract; product wiring can use M4/M7 paths.
+  1. Lock the contract in ASSUMPTIONS (always-TimeFill default; pads excluded;
+     window-level only; artifacts under `artifacts/m8/`).
+  2. Score TimeFill vs linear by contiguous gap length (1, 2, 4, 8, 16),
+     split into interior gaps and edge gaps, on the existing M7.5 checkpoint.
+     Lock a cutoff only from that slice.
+  3. One router: if any feature in the window has a real gap longer than the
+     cutoff, TimeFill the whole window; otherwise linear. No per-feature mix
+     (linear has one draw and a zero-width band).
+  4. A `routed` column on the M7.5 protocols plus the length slice. Expect
+     the fast setting to lose MAE and CRPS to pure TimeFill; report that loss
+     next to the wall-time saving.
+  5. Optional Streamlit switch (“Always TimeFill” / “Fast short gaps”) only
+     after the pretrained loader reads the checkpoint sidecar. Until then the
+     demo is still the M2 score net, and M3 is the wrong evidence for it.
+- **Out of scope:** a second specialist, block-gap curriculum, irregular Δt,
+  overlapping-window stitching. Those stay stretch.
+- **Exit criteria:** Routing contract plus a table that shows when the fast
+  path helps or hurts; a runnable script that applies the router. The app
+  switch is optional and must label windows that have no real band.
+- **Walkthrough:** `docs/milestone_8_walkthrough.md`.
+- **Depends on:** **M7.5** hand-off (not M3); M3 protocol code for the
+  comparison; M4/M7 only for the optional switch. Pre-M8 audit fixes
+  (benchmark sidecar check, pad-aware charts, split pin, original-unit
+  selection, prepare stride/split, multi-station reject, CRPS memory) are
+  prerequisites and are not redone here.
+- **WP0 (done).** Contract only: Milestone 8 locks in `ASSUMPTIONS.md`, `configs/bench_m8.yaml` (`artifact_dir: artifacts/m8`, M7.5 train checkpoint and scaler, `long_gap` omitted), `timefill` / `linear` in `src/baselines/route.py`.
+- **Decision.** A gap is a run of zeros in the mask the imputer receives (`m_native * m_artificial` on the bench, `m_native` on an upload). Pads (`row_index < 0`) are not gaps. No `row_index` means every time index is a real hour. Cutoff stays unset until the length table.
+- **Command.** `py -3 -m pytest tests/test_m8_contract.py -q` → 3 passed in 1.04s.
+- **Numbers.** None. The bench file was not run.
 
 ### M9 — Evidence expansion
 
@@ -426,6 +448,7 @@ product-facing summary and points here for DoD.
 | Train/sample conditioning mismatch or high-variance DSM loss degrades imputations | M7.5 WP1–WP2: consistent observed-cell handling, ε-prediction, `t_eps=1e-3` |
 | Noisy checkpoint selection picks a lucky epoch | M7.5 WP4: EMA + selection by fixed-set val imputation metrics |
 | Single-seed benchmark overstates small MAE gaps | M7.5 WP7: ≥3 mask seeds, mean ± std |
+| M8 routes short gaps to linear because M3 MAE said so | M7.5 hand-off: TimeFill wins every listed protocol; routing is latency only, and only after a gap-length slice |
 | App returns fills for the wrong upload, or the download mixes invented / overwritten cells | M7.5 Track B: content-hash binds, clear on failure, native-preserving export without pad rows |
 | Re-preparing data silently leaks train windows into "test" | M7.5 WP0: split manifest next to the checkpoint; benchmark refuses a mismatch |
 | M7.5 refactor silently changes v1 numbers | Legacy-default flags, checkpoint sidecar + fallback, frozen-artifact rule |

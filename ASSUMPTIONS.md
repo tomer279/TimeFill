@@ -1071,3 +1071,45 @@ Stitching / adapt `tcn_v2` deferred. Status uses configured
   not claim hourly resampling).
 - User-facing wording should stay consistent with WP5 empty-feature /
   observed-rate rejects (name the field; tell the user how to fix).
+
+---
+
+# Milestone 8 Assumptions (gap-regime routing)
+
+M8 is a latency policy on the existing M7.5 checkpoint. The default is
+always TimeFill. Write under `artifacts/m8/`. Leave the M7.5 claim table
+and Beijing v1 unchanged. Policy names are `timefill` and `linear`
+(`src/baselines/route.py`). `configs/bench_m8.yaml` copies the M7.5
+protocol grid and train checkpoint. `long_gap` is absent.
+
+## Locks
+
+1. **Default.** Always TimeFill when the loaded checkpoint is the M7.5
+   model (eps, clean observed input, diagonal diffusion).
+2. **Fast path.** One cutoff, `long_gap`. If any feature in the window
+   has a real gap longer than `long_gap`, TimeFill the whole window.
+   Otherwise linear-fill that window. A real gap is a contiguous run of
+   missing hours in the observation mask the imputer receives
+   (`m_native * m_artificial` on the bench, `m_native` on an upload),
+   with `row_index >= 0`. With no `row_index`,
+   every time index is a real hour.
+3. **Window grain.** One method per window. Linear has one draw and a
+   zero-width interval; mixing it with diffusion samples breaks the band.
+4. **Edges.** An edge run forces TimeFill for that window. Linear on an
+   edge waits until the length table says it is cheap.
+5. **Cutoff.** Unset (always TimeFill) until the length table exists.
+   A number chosen before that table is a guess.
+6. **Bands.** A linear window is a point fill. A zero-width 10–90% band
+   is not a calibrated interval.
+7. **Artifacts.** `artifacts/m8/` only.
+8. **App.** The Exact demo stays on the M2 score net (legacy solve flags
+   in `app/session_impute.py`). No fast-path switch on that path. M3 is
+   not a source of thresholds.
+
+## Banned behaviors
+
+- Writing into `artifacts/m3/` or `artifacts/m7_5/bench_grid/`.
+- Choosing the cutoff or the route from the single-seed M3 table.
+- Counting a pad as a gap.
+- Using linear and TimeFill inside one window.
+- Calling the fast linear path more accurate than TimeFill.

@@ -398,6 +398,10 @@ product-facing summary and points here for DoD.
 - **Decision.** A gap is a run of zeros in the mask the imputer receives (`m_native * m_artificial` on the bench, `m_native` on an upload). Pads (`row_index < 0`) are not gaps. No `row_index` means every time index is a real hour. Cutoff stays unset until the length table.
 - **Command.** `py -3 -m pytest tests/test_m8_contract.py -q` → 3 passed in 1.04s.
 - **Numbers.** None. The bench file was not run.
+- **WP1 (done).** Length slice on the existing M7.5 checkpoint. `label_real_runs` and `place_gap` in `src/baselines/route.py`. `scripts/run_m8_gap_slice.py` writes `artifacts/m8/gap_length.csv` for lengths 1, 2, 4, 8, 16 × interior/edge. `long_gap` stays omitted.
+- **Decision.** Interior means both neighboring real hours are observed. Edge means the run includes the first or last real hour. A native gap joins the run. A pad is not a hour. Cutoff stays unset: TimeFill has the lower MAE on every row, so a finite cutoff would be a latency choice.
+- **Command.** `py -3 -m pytest tests/test_m8_gap_slice.py tests/test_m8_contract.py -q` → 9 passed in 2.91s. `py -3 scripts/run_m8_gap_slice.py --config configs/bench_m8.yaml` → exit 0 in 7h 46m.
+- **Numbers.** Test split, mask seed 0, sample seed 1, median MAE. Interior TimeFill/linear: length 1 is 20.8/25.8 (6526 gaps), length 16 is 50.3/78.4 (6480 gaps). Edge linear stays about 140–150. Edge length 16 has 6192 gaps.
 
 ### M9 — Evidence expansion
 

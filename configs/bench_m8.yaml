@@ -2,7 +2,7 @@
 # long_gap is omitted on purpose: omitted means always TimeFill.
 # The current runner has no router. Do not start a bench from this file
 # until the routed column exists. Writes stay under artifacts/m8.
-real_config: configs/real_m7_5.yaml
+# Real YAML is configs/real_m7_5.yaml (the slice script's --real-config default).
 
 data:
   processed_dir: data/processed/m2

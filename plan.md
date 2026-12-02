@@ -402,6 +402,10 @@ product-facing summary and points here for DoD.
 - **Decision.** Interior means both neighboring real hours are observed. Edge means the run includes the first or last real hour. A native gap joins the run. A pad is not a hour. Cutoff stays unset: TimeFill has the lower MAE on every row, so a finite cutoff would be a latency choice.
 - **Command.** `py -3 -m pytest tests/test_m8_gap_slice.py tests/test_m8_contract.py -q` → 9 passed in 2.91s. `py -3 scripts/run_m8_gap_slice.py --config configs/bench_m8.yaml` → exit 0 in 7h 46m.
 - **Numbers.** Test split, mask seed 0, sample seed 1, median MAE. Interior TimeFill/linear: length 1 is 20.8/25.8 (6526 gaps), length 16 is 50.3/78.4 (6480 gaps). Edge linear stays about 140–150. Edge length 16 has 6192 gaps.
+- **WP2 (done).** `choose_window` in `src/baselines/route.py`, with `tests/test_m8_route.py`. It returns one label per `(T, F)` window: `timefill` when `long_gap` is omitted, when there is any edge run, or when there is any interior run longer than `long_gap`. Every other window is linear. Pads come from `row_index`, or from a right pad built from `valid_len` when `row_index` is omitted. A batch, a bad cutoff and an out-of-range `valid_len` all raise. `long_gap` stays omitted.
+- **Decision.** A long excluded run (pad-bounded, real) stays linear. This is narrower than lock 2, which covers every real gap. It can only happen with an internal pad, and the app only right-pads. The WP1 labelling of a run that includes the first or last real hour and sits next to an internal pad as excluded is also left as is. Both are marked `shortcut:`.
+- **Command.** `py -3 -m pytest tests/test_m8_route.py tests/test_m8_gap_slice.py tests/test_m8_contract.py -q` → 20 passed in 1.60s.
+- **Numbers.** None.
 
 ### M9 — Evidence expansion
 

@@ -1,6 +1,4 @@
-"""Window-level policy names and real-hour gap runs for Milestone 8.
-
-The window chooser is a later work package.
+"""Window-level policy names, real-hour gap runs, and the window chooser.
 
 Constants
 ---------
@@ -22,6 +20,8 @@ GapRun
 
 Functions
 ---------
+choose_window
+    Pick timefill or linear for one window.
 label_real_runs
     Label missing runs on one feature.
 place_gap
@@ -43,6 +43,7 @@ REGIME_EDGE = "edge"
 RUN_EXCLUDED = "excluded"
 
 _REAL_ROW_MIN = 0
+_WINDOW_RANK = 2
 _MASK_TOL = 1e-6
 _SIDE_BOUNDARY = "boundary"
 _SIDE_PAD = "pad"
@@ -57,6 +58,7 @@ __all__ = [
     "REGIME_INTERIOR",
     "RUN_EXCLUDED",
     "GapRun",
+    "choose_window",
     "label_real_runs",
     "place_gap",
 ]
@@ -197,6 +199,112 @@ def place_gap(
     return artificial
 
 
+def choose_window(
+        values: np.ndarray,
+        mask: np.ndarray,
+        long_gap: int | None,
+        row_index: np.ndarray | None = None,
+        valid_len: int | None = None,
+) -> str:
+    """Choose ``timefill`` or ``linear`` for one window.
+
+    Magnitudes in ``values`` are ignored. ``long_gap is None`` selects
+    TimeFill before any run is read. An edge run selects TimeFill at any
+    length. An interior run longer than ``long_gap`` selects TimeFill.
+    Otherwise the window is linear.
+
+    Parameters
+    ----------
+    values : numpy.ndarray
+        Window values shaped ``(T, F)``.
+    mask : numpy.ndarray
+        Observation mask shaped ``(T, F)``. ``1`` is observed.
+    long_gap : int or None
+        Interior length cutoff. ``None`` means always TimeFill.
+        A run of this length is linear; one hour longer is TimeFill.
+        A NumPy integer is accepted.
+    row_index : numpy.ndarray or None, optional
+        Source row per time, shaped ``(T,)``. Used when given.
+    valid_len : int or None, optional
+        Leading real-hour count, used only when ``row_index`` is omitted.
+        Indexes ``t >= valid_len`` are pads. A NumPy integer is accepted.
+
+    Returns
+    -------
+    str
+        ``POLICY_TIMEFILL`` or ``POLICY_LINEAR``.
+
+    Raises
+    ------
+    ValueError
+        If the mask is not one non-empty ``(T, F)`` window, ``values``
+        does not match it, ``long_gap`` is not ``None`` or a non-negative
+        int, or ``valid_len`` is outside ``0..T``.
+    """
+    if long_gap is None:
+        return POLICY_TIMEFILL
+    cutoff = _require_count(long_gap, "long_gap")
+    observed = np.asarray(mask, dtype=np.float32)
+    if observed.ndim != _WINDOW_RANK or 0 in observed.shape:
+        raise ValueError(
+            f"mask must be one (T, F) window, got {observed.shape}"
+        )
+    if np.shape(values) != observed.shape:
+        raise ValueError(
+            "values and mask shapes must match; "
+            f"got values={np.shape(values)}, mask={observed.shape}"
+        )
+    rows = row_index
+    if rows is None and valid_len is not None:
+        seq_len = int(observed.shape[0])
+        counted = _require_count(valid_len, "valid_len", seq_len)
+        rows = np.arange(seq_len)
+        rows[counted:] = _REAL_ROW_MIN - 1
+    for feature_index in range(int(observed.shape[_WINDOW_FEATURE_AXIS])):
+        for run in label_real_runs(observed[:, feature_index], rows):
+            if run.label == REGIME_EDGE:
+                return POLICY_TIMEFILL
+            # shortcut: excluded runs stay linear, upgrade if a cutoff must
+            # treat pad-bounded real holes as long gaps.
+            if run.label == REGIME_INTERIOR and run.length > cutoff:
+                return POLICY_TIMEFILL
+    return POLICY_LINEAR
+
+
+def _require_count(value: object, name: str, upper: int | None = None) -> int:
+    """Return a non-negative count from a Python or NumPy integer.
+
+    Parameters
+    ----------
+    value : object
+        Python ``int`` or NumPy integer. Booleans are rejected.
+    name : str
+        Argument name used in the error.
+    upper : int or None, optional
+        Inclusive maximum. ``None`` means no maximum.
+
+    Returns
+    -------
+    int
+        The counted value.
+
+    Raises
+    ------
+    ValueError
+        If ``value`` is not an integer, is negative, or exceeds ``upper``.
+    """
+    if isinstance(value, (bool, np.bool_)) or not isinstance(
+            value,
+            (int, np.integer),
+    ):
+        raise ValueError(f"{name} must be a non-negative int, got {value!r}")
+    count = int(value)
+    if count < 0 or (upper is not None and count > upper):
+        bound = f"0..{upper}" if upper is not None else ">= 0"
+        raise ValueError(f"{name} must be in {bound}, got {value!r}")
+    return count
+
+
 def _real_hours(seq_len: int, row_index: np.ndarray | None) -> np.ndarray:
     """Return a boolean mask of real hours shaped ``(T,)``."""
     if row_index is None:
@@ -250,6 +358,8 @@ def _label_run(
     end = start + length
     left = _side_kind(start - 1, real, observed, start == first_real)
     right = _side_kind(end, real, observed, (end - 1) == last_real)
+    # shortcut: a pad beside the first or last real hour labels the run
+    # excluded, upgrade when an internal pad must still count as edge.
     if _SIDE_PAD in (left, right):
         return RUN_EXCLUDED
     if left == _SIDE_OBSERVED and right == _SIDE_OBSERVED:

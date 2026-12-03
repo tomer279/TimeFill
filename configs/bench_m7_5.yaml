@@ -1,7 +1,9 @@
 # Milestone 7.5 benchmark (WP7 Phase 3). Checkpoint under artifacts/m7_5/train/.
 # Seed lists expand to a 3×3 Cartesian grid; writes metrics_by_rate.* (raw)
 # plus metrics_summary.csv (mean±std). block.extra_lens = extension rows.
-# Use --real-config configs/real_m7_5.yaml.
+# real_config is pinned here. --real-config overrides it.
+# artifact_dir is the folder docs/m7_5_results.md cites. A rerun needs --overwrite.
+real_config: configs/real_m7_5.yaml
 
 data:
   processed_dir: data/processed/m2
@@ -48,8 +50,7 @@ baselines:
   point_metrics: degenerate_k1
   point_k: 1
 
-# Separate from thin claim dir (artifacts/m7_5/bench/) so a grid rerun cannot
-# overwrite files cited in docs/m7_5_results.md.
+# Cited by docs/m7_5_results.md. Pass --overwrite to replace these files.
 artifact_dir: artifacts/m7_5/bench_grid
 
 smoke:

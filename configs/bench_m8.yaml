@@ -3,6 +3,7 @@
 # Routed column: python scripts/run_m8_routed.py --config configs/bench_m8.yaml
 # Writes stay under artifacts/m8. run_m3_benchmark.py does not apply the router.
 # Real YAML is configs/real_m7_5.yaml (the slice script's --real-config default).
+real_config: configs/real_m7_5.yaml
 
 data:
   processed_dir: data/processed/m2

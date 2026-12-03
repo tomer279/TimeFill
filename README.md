@@ -512,6 +512,7 @@ Config: `configs/app_m4.yaml`. Full benchmark tables: **Clone → metrics**.
 - [`docs/milestone_6_walkthrough.md`](docs/milestone_6_walkthrough.md)
 - [`docs/milestone_7_walkthrough.md`](docs/milestone_7_walkthrough.md)
 - [`docs/milestone_7_5_walkthrough.md`](docs/milestone_7_5_walkthrough.md)
+- [`docs/milestone_8_walkthrough.md`](docs/milestone_8_walkthrough.md)
 - [`docs/m7_5_results.md`](docs/m7_5_results.md) — M7.5 claim checklist / M8 hand-off
 - [`docs/m3_failure_notes.md`](docs/m3_failure_notes.md) — v1 M3 claim checklist
 
@@ -533,9 +534,11 @@ matches) → session impute → download on the uploaded file. **One-file adapt
 merge into `artifacts/m3/`. v1 Beijing M3 claim tables are unchanged
 (`docs/EVAL.md`).
 
-**Next scheduled:** **M8 — Gap-regime routing** → **M9 — Evidence
-expansion** (hosted checkpoint, second domain, or stronger baseline — one
-primary track).
+**Next scheduled:** **M8 — Gap-regime routing** (latency policy; TimeFill
+wins every M7.5 regime — see
+[`docs/milestone_8_walkthrough.md`](docs/milestone_8_walkthrough.md)) →
+**M9 — Evidence expansion** (hosted checkpoint, second domain, or stronger
+baseline — one primary track).
 
 - **M6 Schema-flexible ingest (shipped):** column mapping, timestamps,
   pad/truncate, clear rejects for too short / sparse / invalid schema;

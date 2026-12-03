@@ -1,7 +1,7 @@
 # Milestone 8 contract (WP0). Same grid as configs/bench_m7_5.yaml.
 # long_gap is omitted on purpose: omitted means always TimeFill.
-# The current runner has no router. Do not start a bench from this file
-# until the routed column exists. Writes stay under artifacts/m8.
+# Routed column: python scripts/run_m8_routed.py --config configs/bench_m8.yaml
+# Writes stay under artifacts/m8. run_m3_benchmark.py does not apply the router.
 # Real YAML is configs/real_m7_5.yaml (the slice script's --real-config default).
 
 data:

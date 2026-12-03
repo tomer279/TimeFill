@@ -406,6 +406,10 @@ product-facing summary and points here for DoD.
 - **Decision.** A long excluded run (pad-bounded, real) stays linear. This is narrower than lock 2, which covers every real gap. It can only happen with an internal pad, and the app only right-pads. The WP1 labelling of a run that includes the first or last real hour and sits next to an internal pad as excluded is also left as is. Both are marked `shortcut:`.
 - **Command.** `py -3 -m pytest tests/test_m8_route.py tests/test_m8_gap_slice.py tests/test_m8_contract.py -q` → 20 passed in 1.60s.
 - **Numbers.** None.
+- **WP3 (done).** Routed column for MCAR 10/30/50 and blocks 8 and 16, one seed pair, in `scripts/run_m8_routed.py`. It writes `artifacts/m8/routed.csv`. `docs/m8_results.md` records the column. `long_gap` stays omitted, so the routed numbers are the TimeFill numbers.
+- **Decision.** The fast path is unused. A finite cutoff still needs a per-window stitch. Protocol 0's wall time includes compilation, and the routed row copies it.
+- **Command.** `py -3 -m pytest tests/test_m8_routed.py tests/test_m8_route.py tests/test_m8_gap_slice.py tests/test_m8_contract.py -q` → 22 passed in 2.09s. `py -3 -u scripts/run_m8_routed.py --config configs/bench_m8.yaml` → exit 0 in 4h 8m. SHA-256 of `artifacts/m7_5/bench_grid/` and `artifacts/m3/` matched before and after.
+- **Numbers.** n_seeds=1, mask 0, sample 1, median. Routed MAE equals TimeFill on every row: MCAR 10% 23.0 against linear 32.5, block 16 51.8 against linear 89.0. TimeFill wall time is about 49–50 min. Linear is about 0.1 s. Sampler saving is zero.
 
 ### M9 — Evidence expansion
 

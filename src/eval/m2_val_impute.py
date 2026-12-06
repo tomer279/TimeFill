@@ -393,4 +393,5 @@ def load_val_pool_with_scaler(
         train_masks=jnp.asarray(masks[train_idx], dtype=jnp.float32),
         val_values=jnp.asarray(values_n[val_idx], dtype=jnp.float32),
         val_masks=jnp.asarray(masks[val_idx], dtype=jnp.float32),
+        scaler=scaler,
     )

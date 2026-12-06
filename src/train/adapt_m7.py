@@ -527,6 +527,7 @@ class AdaptSessionRunner:
             val_masks=jnp.asarray(
                 masks[split.smoke_idx], dtype=jnp.float32
             ),
+            scaler=scaler,
         )
         return scaler, pool
 

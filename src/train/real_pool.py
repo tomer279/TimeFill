@@ -55,12 +55,15 @@ class RealBatchPool:
         Val windows ``(N_val, T, F)``.
     val_masks : jax.Array
         Val native masks.
+    scaler : FeatureScaler or None
+        Train scaler used when selection scores original units.
     """
 
     train_values: jnp.ndarray
     train_masks: jnp.ndarray
     val_values: jnp.ndarray
     val_masks: jnp.ndarray
+    scaler: FeatureScaler | None = None
 
     def sample_train(self, key: jax.Array, batch_size: int) -> RealDSMBatch:
         """Sample a train mini-batch with replacement if needed.
@@ -157,6 +160,7 @@ def load_normalized_pool(
         train_masks=jnp.asarray(masks[train_idx], dtype=jnp.float32),
         val_values=jnp.asarray(values_n[val_idx], dtype=jnp.float32),
         val_masks=jnp.asarray(masks[val_idx], dtype=jnp.float32),
+        scaler=scaler,
     )
     return pool, scaler
 

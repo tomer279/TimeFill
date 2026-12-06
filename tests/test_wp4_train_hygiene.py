@@ -8,6 +8,8 @@ test_ema_differs_after_update_equals_when_decay_zero
     EMA diverges from raw at decay>0 and copies raw at decay=0.
 test_val_impute_runner_uses_model_argument
     Jitted runner scores differ when the model argument changes.
+test_selection_uses_original_units_and_mae_point_estimate
+    A fitted scaler changes CRPS, and MAE median is not the sample mean.
 test_per_window_mixed_yields_both_mask_types
     ``mixed_select=per_window`` puts random and block windows in one batch.
 test_block_len_range_lengths_within_bounds
@@ -41,6 +43,7 @@ import numpy as np
 import pytest
 
 from src.data.masking import BlockMasker
+from src.data.normalize import FeatureScaler
 from src.data.real_config import load_real_m2_config
 from src.data.schema import MASK_MISSING
 from src.models.score_net import (
@@ -60,7 +63,9 @@ from src.train.real_loss import (
 )
 from src.train.real_pool import RealBatchPool
 from src.train.real_val_select import (
+    SELECT_CRPS,
     SELECT_MAE,
+    FixedValImputeSet,
     ValImputeBundle,
     build_fixed_val_impute_set,
     init_ema,
@@ -175,6 +180,61 @@ def test_val_impute_runner_uses_model_argument() -> None:
     score_a = score_val_impute(model_a, bundle)
     score_b = score_val_impute(model_b, bundle)
     assert score_a != score_b
+
+
+def test_selection_uses_original_units_and_mae_point_estimate() -> None:
+    """A fitted scaler changes CRPS, and MAE median is not the sample mean."""
+    values = jnp.zeros((1, 1, 1), dtype=jnp.float32)
+    native = jnp.ones((1, 1, 1), dtype=jnp.float32)
+    samples = jnp.zeros((1, 3, 1, 1), dtype=jnp.float32).at[:, 2].set(9.0)
+    fixed = FixedValImputeSet(
+        masks={"block_1": jnp.zeros((1, 1, 1), dtype=jnp.float32)},
+        sample_key=jax.random.PRNGKey(0),
+        window_indices=jnp.array([0], dtype=jnp.int32),
+    )
+
+    def _runner(_model: object, _obs: object, _mask: object, _key: object):
+        return samples, jnp.mean(samples, axis=1)
+
+    scaler = FeatureScaler().fit(
+        jnp.array([[[0.0], [20.0]]], dtype=jnp.float32),
+        jnp.ones((1, 2, 1), dtype=jnp.float32),
+    )
+    shared = {
+        "fixed": fixed,
+        "values": values,
+        "m_native": native,
+        "runner": _runner,
+    }
+    normalized = score_val_impute(
+        None,
+        ValImputeBundle(**shared, select_by=SELECT_CRPS),
+    )
+    original = score_val_impute(
+        None,
+        ValImputeBundle(**shared, select_by=SELECT_CRPS, scaler=scaler),
+    )
+    mean_mae = score_val_impute(
+        None,
+        ValImputeBundle(
+            **shared,
+            select_by=SELECT_MAE,
+            scaler=scaler,
+            point_estimate="mean",
+        ),
+    )
+    median_mae = score_val_impute(
+        None,
+        ValImputeBundle(
+            **shared,
+            select_by=SELECT_MAE,
+            scaler=scaler,
+            point_estimate="median",
+        ),
+    )
+    assert original != normalized
+    assert median_mae == 0.0
+    assert mean_mae > median_mae
 
 
 def test_per_window_mixed_yields_both_mask_types() -> None:

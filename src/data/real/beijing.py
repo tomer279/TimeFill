@@ -6,6 +6,11 @@ HourlySiteSeries
     One monitoring site on a regular hourly grid with native masks.
 BeijingCsvLoader
     Parse site CSVs into hourly grids (last-value-in-bin; gaps → missing).
+
+Functions
+---------
+bin_hourly_last_observed
+    Dense hourly grid; last observed value in each hour wins.
 """
 
 from __future__ import annotations
@@ -394,10 +399,55 @@ def _resample_hourly(
     HourlySiteSeries
         Dense hourly grid with empty bins marked missing.
     """
+    grid, out_values, out_masks = bin_hourly_last_observed(
+        stamps,
+        values,
+        masks,
+    )
+    return HourlySiteSeries(
+        entity_id=entity_id,
+        timestamps=grid,
+        values=out_values,
+        native_mask=out_masks,
+    )
+
+
+def bin_hourly_last_observed(
+        stamps: np.ndarray,
+        values: np.ndarray,
+        masks: np.ndarray,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Bin rows onto a dense hourly grid. Last observed value in the hour wins.
+
+    Does not reject duplicate hours. Callers that want that check do it first.
+
+    Parameters
+    ----------
+    stamps : numpy.ndarray
+        ``datetime64`` timestamps, one per row.
+    values : numpy.ndarray
+        ``(n_rows, F)``.
+    masks : numpy.ndarray
+        ``(n_rows, F)``. ``1`` is observed.
+
+    Returns
+    -------
+    grid : numpy.ndarray
+        Inclusive hourly axis from the first stamp to the last.
+    values_out : numpy.ndarray
+        ``(n_hours, F)``. Empty hours stay at the missing sentinel.
+    masks_out : numpy.ndarray
+        ``(n_hours, F)``.
+
+    Raises
+    ------
+    ValueError
+        If ``stamps`` is empty.
+    """
+    if int(stamps.shape[0]) == 0:
+        raise ValueError("hourly bin needs at least one timestamp")
     order = np.argsort(stamps, kind="mergesort")
     stamps_sorted = stamps[order]
-    values_sorted = values[order]
-    masks_sorted = masks[order]
     buffers = _empty_hourly_grid(
         stamps_sorted[0],
         stamps_sorted[-1],
@@ -405,16 +455,11 @@ def _resample_hourly(
     )
     _scatter_last_observed(
         stamps_sorted,
-        values_sorted,
-        masks_sorted,
+        np.asarray(values)[order],
+        np.asarray(masks)[order],
         buffers,
     )
-    return HourlySiteSeries(
-        entity_id=entity_id,
-        timestamps=buffers.grid,
-        values=buffers.values,
-        native_mask=buffers.masks,
-    )
+    return buffers.grid, buffers.values, buffers.masks
 
 
 def _empty_hourly_grid(

@@ -30,6 +30,8 @@ test_float32_overflow_raises_with_row_and_column
     Values above float32 range are rejected (no silent ``inf``).
 test_duplicate_hour_share_above_threshold_rejected
     Hourly bins with too many exact-duplicate hours are rejected.
+test_app_hourly_bin_matches_prepare_bin
+    Upload and prepare share last-observed hours; only upload rejects dups.
 """
 
 from __future__ import annotations
@@ -60,6 +62,7 @@ from app.schema_validate import (
 )
 from app.ui_session import validate_and_adapt_upload
 from app.window_adapter import bin_validated_frame_hourly
+from src.data.real.beijing import bin_hourly_last_observed
 from src.data.real.specs import default_beijing_features
 from src.data.schema import MASK_OBSERVED
 
@@ -431,6 +434,47 @@ def test_duplicate_hour_share_above_threshold_rejected() -> None:
     ) > _DUP_HOUR_SHARE_THRESHOLD
     with pytest.raises(ValueError, match="duplicate"):
         bin_validated_frame_hourly(frame)
+
+
+def test_app_hourly_bin_matches_prepare_bin() -> None:
+    """Upload and prepare share last-observed hours; only upload rejects dups."""
+    gap_stamps = np.asarray(
+        [f"{_BASE_DAY}T00:00:00", f"{_BASE_DAY}T02:00:00"],
+        dtype="datetime64[s]",
+    )
+    gap_frame = _beijing_frame(gap_stamps, [1.0, 3.0])
+    binned = bin_validated_frame_hourly(gap_frame)
+    grid, values, masks = bin_hourly_last_observed(
+        gap_stamps.astype("datetime64[h]"),
+        gap_frame.values,
+        gap_frame.native_mask,
+    )
+    assert np.array_equal(binned.values, values)
+    assert np.array_equal(binned.native_mask, masks)
+    assert np.array_equal(
+        np.asarray(binned.timestamps, dtype="datetime64[h]"),
+        np.asarray(grid, dtype="datetime64[h]"),
+    )
+    gap_hour = 1
+    assert float(values[gap_hour, _PM25_IDX]) == 0.0
+    dup_stamps = np.asarray(
+        [
+            f"{_BASE_DAY}T00:00:00",
+            f"{_BASE_DAY}T00:00:00",
+            f"{_BASE_DAY}T01:00:00",
+        ],
+        dtype="datetime64[s]",
+    )
+    dup_frame = _beijing_frame(dup_stamps, [1.0, 2.0, 3.0])
+    with pytest.raises(ValueError, match="duplicate"):
+        bin_validated_frame_hourly(dup_frame)
+    _grid, dup_values, _dup_masks = bin_hourly_last_observed(
+        dup_stamps.astype("datetime64[h]"),
+        dup_frame.values,
+        dup_frame.native_mask,
+    )
+    first_hour = 0
+    assert float(dup_values[first_hour, _PM25_IDX]) == 2.0
 
 
 def test_soft_exact_duplicate_bins_with_preview_warning() -> None:

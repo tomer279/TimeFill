@@ -55,11 +55,11 @@ import jax.numpy as jnp
 import numpy as np
 
 from app.schema_validate import ValidatedFrame
+from src.data.real.beijing import bin_hourly_last_observed
 from src.data.schema import (
     BATCH_AXIS,
     FEATURE_AXIS,
     MASK_MISSING,
-    MASK_OBSERVED,
     MISSING_VALUE_SENTINEL,
     TIME_AXIS,
     TimeSeriesBatch,
@@ -71,7 +71,6 @@ _DEFAULT_SEQ_LEN = 64
 _MIN_ROWS_DIVISOR = 4
 _DEFAULT_MIN_OBSERVED_GLOBAL = 0.10
 _DEFAULT_MIN_OBSERVED_PER_FEATURE = 0.05
-_MASK_COMPARE_TOL = 1e-6
 _HOUR_DELTA = np.timedelta64(1, "h")
 _HOUR_UNIT = "h"
 _PAD_ROW_INDEX = -1
@@ -443,52 +442,6 @@ class FlexibleAdaptRequest:
         return self.window
 
 
-@dataclass(frozen=True)
-class _HourlyGridBuffers:
-    """Mutable hourly bin destination (internal).
-
-    Public methods
-    --------------
-    n_steps
-        Grid length.
-    n_features
-        Feature count.
-
-    Instance variables
-    ------------------
-    grid : numpy.ndarray
-        Hour axis.
-    values : numpy.ndarray
-        Destination values ``(L, F)``.
-    masks : numpy.ndarray
-        Destination masks ``(L, F)``.
-    """
-
-    grid: np.ndarray
-    values: np.ndarray
-    masks: np.ndarray
-
-    def n_steps(self) -> int:
-        """Return the hourly grid length.
-
-        Returns
-        -------
-        int
-            ``grid.shape[0]``.
-        """
-        return int(self.grid.shape[_ROW_AXIS])
-
-    def n_features(self) -> int:
-        """Return the feature count ``F``.
-
-        Returns
-        -------
-        int
-            ``values.shape[1]``.
-        """
-        return int(self.values.shape[_FEATURE_AXIS_LF])
-
-
 def default_ingest_reject_policy(seq_len: int) -> IngestRejectPolicy:
     """Return ASSUMPTIONS M6 reject defaults for a window length.
 
@@ -567,22 +520,16 @@ def bin_validated_frame_hourly(frame: ValidatedFrame) -> ValidatedFrame:
     values_sorted = frame.values[order]
     masks_sorted = frame.native_mask[order]
     _assert_duplicate_hour_share(stamps_sorted, stamps_sec[order])
-    buffers = _allocate_hourly_grid(
-        stamps_sorted[0],
-        stamps_sorted[-1],
-        frame.n_features(),
-    )
-    _scatter_last_observed(
+    grid, values, masks = bin_hourly_last_observed(
         stamps_sorted,
         values_sorted,
         masks_sorted,
-        buffers,
     )
     return ValidatedFrame(
-        values=buffers.values,
-        native_mask=buffers.masks,
+        values=values,
+        native_mask=masks,
         feature_names=frame.feature_names,
-        timestamps=buffers.grid,
+        timestamps=grid,
         entity_id=frame.entity_id,
     )
 
@@ -1027,65 +974,3 @@ def _as_hourly_timestamps(timestamps: np.ndarray) -> np.ndarray:
             "schema-invalid: timestamps contain NaT after hourly cast"
         )
     return stamps
-
-
-def _allocate_hourly_grid(
-        start: np.datetime64,
-        stop: np.datetime64,
-        n_features: int,
-) -> _HourlyGridBuffers:
-    """Allocate a dense hourly grid filled with native missing.
-
-    Parameters
-    ----------
-    start : numpy.datetime64
-        Inclusive start hour.
-    stop : numpy.datetime64
-        Inclusive stop hour.
-    n_features : int
-        Feature count ``F``.
-
-    Returns
-    -------
-    _HourlyGridBuffers
-        Grid axis plus sentinel / missing buffers.
-    """
-    grid = np.arange(start, stop + _HOUR_DELTA, _HOUR_DELTA)
-    values = np.full(
-        (grid.size, n_features),
-        float(MISSING_VALUE_SENTINEL),
-        dtype=np.float32,
-    )
-    masks = np.full(
-        (grid.size, n_features),
-        float(MASK_MISSING),
-        dtype=np.float32,
-    )
-    return _HourlyGridBuffers(grid=grid, values=values, masks=masks)
-
-
-def _scatter_last_observed(
-        stamps: np.ndarray,
-        values: np.ndarray,
-        masks: np.ndarray,
-        buffers: _HourlyGridBuffers,
-) -> None:
-    """Scatter sorted rows onto ``buffers``; later observed values overwrite.
-
-    Parameters
-    ----------
-    stamps : numpy.ndarray
-        Sorted source timestamps.
-    values : numpy.ndarray
-        Sorted source values.
-    masks : numpy.ndarray
-        Sorted source native masks.
-    buffers : _HourlyGridBuffers
-        Destination grid mutated in place.
-    """
-    start = buffers.grid[0]
-    for row_idx, ts in enumerate(stamps):
-        grid_idx = int((ts - start) / _HOUR_DELTA)
-        observed = masks[row_idx] >= (MASK_OBSERVED - _MASK_COMPARE_TOL)
-        buffers.values[grid_idx, observed] = values[row_idx, observed]
-        buffers.masks[grid_idx, observed] = MASK_OBSERVED

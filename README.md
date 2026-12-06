@@ -532,13 +532,14 @@ Train-on-upload / adapt** — smoke-capped scratch (or fine-tune when `F`
 matches) → session impute → download on the uploaded file. **One-file adapt
 ≠ proven universal imputer**; smoke metrics stay file-local and must not
 merge into `artifacts/m3/`. v1 Beijing M3 claim tables are unchanged
-(`docs/EVAL.md`).
+(`docs/EVAL.md`). **Also shipped: M8 — Gap-regime routing** — the cutoff
+stays unset, so TimeFill wins every gap length and the routed column copies
+TimeFill. The fast path is off. See
+[`docs/m8_results.md`](docs/m8_results.md) and
+[`docs/milestone_8_walkthrough.md`](docs/milestone_8_walkthrough.md).
 
-**Next scheduled:** **M8 — Gap-regime routing** (latency policy; TimeFill
-wins every M7.5 regime — see
-[`docs/milestone_8_walkthrough.md`](docs/milestone_8_walkthrough.md)) →
-**M9 — Evidence expansion** (hosted checkpoint, second domain, or stronger
-baseline — one primary track).
+**Next scheduled:** **M9 — Evidence expansion** (hosted checkpoint, second
+domain, or stronger baseline — one primary track).
 
 - **M6 Schema-flexible ingest (shipped):** column mapping, timestamps,
   pad/truncate, clear rejects for too short / sparse / invalid schema;
@@ -548,8 +549,9 @@ baseline — one primary track).
   `scripts/adapt_upload_m7.py` and Streamlit **Run adapt**; session
   artifacts under `artifacts/m7/`; Exact Beijing pretrained path intact.
   Caps / honesty: `ASSUMPTIONS.md` Milestone 7 + `configs/adapt_m7.yaml`.
-- **M8 Gap-regime routing:** detect gap length → light / point methods for
-  short holes, full TimeFill (or specialist) for medium / large blocks.
+- **M8 Gap-regime routing (shipped):** cutoff unset. TimeFill wins every
+  scored length, so the routed column copies TimeFill and the fast path
+  stays off. See [`docs/m8_results.md`](docs/m8_results.md).
 - **M9 Evidence expansion:** hosted M2 checkpoint, second-domain evidence
   (e.g. PhysioNet-style), and/or stronger baselines (CSDI / BRITS /
   Transformer) — comparison only until measured; no win claimed by default.

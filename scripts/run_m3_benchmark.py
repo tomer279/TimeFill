@@ -56,6 +56,10 @@ from src.train.artifacts import load_checkpoint_with_config, load_model_config
 
 _DEFAULT_BENCH = _REPO_ROOT / "configs" / "bench_m3.yaml"
 _DEFAULT_REAL = _REPO_ROOT / "configs" / "real_m2.yaml"
+_CITED_ARTIFACT_DIRS = frozenset({
+    "artifacts/m3",
+    "artifacts/m7_5/bench_grid",
+})
 _DEFAULT_POINT_ESTIMATE = "mean"
 _T_EPS_ABS_TOL = 1.0e-12
 
@@ -595,6 +599,38 @@ def resolve_real_config_path(
     return repo_root / chosen
 
 
+def refuse_smoke_cited_dir(path: Path, repo_root: Path, smoke: bool) -> None:
+    """Raise when ``--smoke`` would write a cited claim folder.
+
+    ``--overwrite`` does not bypass this. A nonempty-dir check still
+    blocks ordinary reruns of any folder.
+
+    Parameters
+    ----------
+    path : pathlib.Path
+        Benchmark ``artifact_dir``.
+    repo_root : pathlib.Path
+        Repository root used to recognize cited relative paths.
+    smoke : bool
+        True when the user passed ``--smoke``.
+
+    Raises
+    ------
+    ValueError
+        When ``smoke`` is true and ``path`` is ``artifacts/m3`` or
+        ``artifacts/m7_5/bench_grid``.
+    """
+    if not smoke:
+        return
+    try:
+        relative = Path(path).resolve().relative_to(Path(repo_root).resolve())
+    except ValueError:
+        return
+    cited = relative.as_posix()
+    if cited in _CITED_ARTIFACT_DIRS:
+        raise ValueError(f"--smoke refuses to write {cited}")
+
+
 def refuse_nonempty_artifact_dir(path: Path, overwrite: bool) -> None:
     """Raise when ``path`` already holds files and ``overwrite`` is false.
 
@@ -711,6 +747,11 @@ def main(argv: list[str] | None = None) -> list[dict]:
     raw = loader.load(args.config)
     plan = loader.resolve(raw, smoke=bool(args.smoke))
     real_config = resolve_real_config_path(raw, args.real_config, _REPO_ROOT)
+    refuse_smoke_cited_dir(
+        plan.paths.artifact_dir,
+        _REPO_ROOT,
+        smoke=bool(args.smoke),
+    )
     refuse_nonempty_artifact_dir(
         plan.paths.artifact_dir,
         overwrite=bool(args.overwrite),

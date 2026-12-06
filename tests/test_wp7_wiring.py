@@ -20,6 +20,8 @@ test_load_impute_context_wraps_eps_parameterization
     Bench load uses sidecar + ``ScoreFromEps`` + sample ``t_eps``.
 test_protocol_grid_includes_extra_block_lens
     ``block.extra_lens`` adds extension block protocols after ``block_len``.
+test_smoke_refuses_cited_claim_dirs
+    ``--smoke`` refuses ``artifacts/m3`` and ``artifacts/m7_5/bench_grid``.
 """
 
 from __future__ import annotations
@@ -287,6 +289,18 @@ def test_bench_yaml_pins_real_config_unless_overridden() -> None:
         REPO_ROOT,
     )
     assert override == (REPO_ROOT / "configs" / "real_m2.yaml")
+
+
+def test_smoke_refuses_cited_claim_dirs() -> None:
+    """``--smoke`` cannot write the M3 or M7.5 claim folders."""
+    bench = _bench_module()
+    for relative in ("artifacts/m3", "artifacts/m7_5/bench_grid"):
+        cited = REPO_ROOT / relative
+        with pytest.raises(ValueError, match="smoke"):
+            bench.refuse_smoke_cited_dir(cited, REPO_ROOT, True)
+        bench.refuse_smoke_cited_dir(cited, REPO_ROOT, False)
+    other = REPO_ROOT / "artifacts" / "m7_5" / "bench"
+    bench.refuse_smoke_cited_dir(other, REPO_ROOT, True)
 
 
 def test_refuse_nonempty_artifact_dir(tmp_path: Path) -> None:

@@ -111,7 +111,7 @@ class WindowSpec:
     n_steps_per_window
         Return ``seq_len``.
     validate
-        Check positive geometry and ``stride <= seq_len``.
+        Check positive geometry. Overlap is allowed only for an entity split.
 
     Instance variables
     ------------------
@@ -134,8 +134,15 @@ class WindowSpec:
         """
         return int(self.seq_len)
 
-    def validate(self) -> None:
-        """Raise ``ValueError`` if window geometry is invalid."""
+    def validate(self, split_mode: str = "index") -> None:
+        """Raise ``ValueError`` if window geometry is invalid.
+
+        Parameters
+        ----------
+        split_mode : str, optional
+            ``entity`` may use ``stride < seq_len``. Any other mode may not,
+            because shuffled windows would share hours.
+        """
         if self.seq_len <= 0:
             raise ValueError(f"seq_len must be positive, got {self.seq_len}")
         if self.stride <= 0:
@@ -144,6 +151,12 @@ class WindowSpec:
             raise ValueError(
                 "stride must be <= seq_len for M2 non-leakage defaults; "
                 f"got stride={self.stride}, seq_len={self.seq_len}"
+            )
+        if self.stride < self.seq_len and split_mode != "entity":
+            raise ValueError(
+                "stride < seq_len overlaps hours and is refused unless "
+                f"split_mode=entity; got stride={self.stride}, "
+                f"seq_len={self.seq_len}, split_mode={split_mode}"
             )
 
 

@@ -119,15 +119,21 @@ class RealWindowBuilder:
         ``seq_len`` / ``stride`` geometry.
     """
 
-    def __init__(self, window_spec: WindowSpec) -> None:
+    def __init__(
+            self,
+            window_spec: WindowSpec,
+            split_mode: str = "index",
+    ) -> None:
         """Store and validate window geometry.
 
         Parameters
         ----------
         window_spec : WindowSpec
             Positive ``seq_len`` and ``stride``.
+        split_mode : str, optional
+            ``entity`` allows overlapping windows. The default refuses them.
         """
-        window_spec.validate()
+        window_spec.validate(split_mode)
         self.window_spec = window_spec
 
     def count_windows(self, n_steps: int) -> int:

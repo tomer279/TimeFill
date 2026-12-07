@@ -1113,3 +1113,38 @@ protocol grid and train checkpoint. `long_gap` is absent.
 - Counting a pad as a gap.
 - Using linear and TimeFill inside one window.
 - Calling the fast linear path more accurate than TimeFill.
+
+---
+
+# Milestone 9 Assumptions (evidence expansion)
+
+M9 adds bench configs and baselines. It does not change the TimeFill model,
+the sampler, or the M3 / M7.5 / M8 claim tables. Write under `artifacts/m9/`.
+`configs/bench_m9.yaml` copies the M7.5 grid, checkpoint, scaler, and
+`real_config: configs/real_m7_5.yaml`.
+
+| Key | Value in `bench_m9.yaml` | Default | Why |
+|---|---|---|---|
+| `methods` | `timefill`, `locf`, `linear`, `linear_resid`, `gbm`, `gbm_resid` | No silent default. The M3 loader reads this key and raises if it is absent. Legacy files list `timefill`, `locf`, `linear`. | Opt-in names. `gbm` / `linear_resid` are not implemented until WP1–WP3. |
+| `artifact_dir` | `artifacts/m9/bench` | No silent default. The loader reads this key. | Not a frozen claim directory. The claim file must keep `smoke.max_windows` null, because the loader applies that key even without `--smoke`. |
+| `real_config` | `configs/real_m7_5.yaml` | If the key is absent, `run_m3_benchmark.py` uses `configs/real_m2.yaml`. M9 `validate()` rejects that. | Pin the M7.5 train config. |
+| `baselines.edge_policy` | `train_feature_mean` | Ignored by the M3 loader when the block is absent. | Same edge rule as M3. |
+| `baselines.point_metrics` | `degenerate_k1` | Ignored by the M3 loader when the block is absent. | Point methods stay `K = 1`. |
+| `baselines.point_k` | omitted | `bench_m7_5.yaml` sets `1`. The runner does not read it. M9 `validate()` rejects the key, because `baselines` must match the locked block. | Nothing in the bench path consumes it. |
+| `baselines.resid_bank.*` | `k_samples: 50`, val seeds `[201, 202, 203, 204]`, bins as in the config | Ignored by the M3 loader when absent. | Val-only residual bank (WP2). Not fit in WP0. |
+| `baselines.gbm.*` | train seeds `[101, 102, 103, 104]`, `absolute_error`, 300 iterations | Ignored by the M3 loader when absent. | Train-only GBM (WP1). Not fit in WP0. |
+| `report.normalized_metrics` | `true` | Ignored by the M3 loader when absent. | Cell-weighted MAE / scaler std (WP4). |
+| `report.paired` | reference `timefill`, window bootstrap `n_boot: 2000`, seed 0, 95% | Ignored by the M3 loader when absent. | Paired CIs (WP4). |
+| `save_predictions` | `true` | Ignored by the M3 loader when absent. | Per-cell arrays for the paired test (WP3). |
+
+`baselines.linear_impl` is omitted. On one shared block-8 mask the repo
+linear fill matches the external reference (see
+`docs/milestone_9_walkthrough.md`). Frozen M3 / M7.5 linear numbers stay
+as they are.
+
+## Banned behaviors
+
+- Writing into `artifacts/m2/`, `artifacts/m3/`, `artifacts/m7/`,
+  `artifacts/m7_5/`, or `artifacts/m8/`.
+- Changing `LinearImputer` while the legacy bench files still name `linear`.
+- Importing `scripts/external_eval` from `src/`.

@@ -315,6 +315,22 @@ Post-v1 **M7.5** trains `configs/real_m7_5.yaml` and reports under
   on the matched short budget is the fair row-2→3 compare.
 - README Evidence may cite M7.5 numbers only from `docs/m7_5_results.md`.
 
+## M9 evidence expansion (does not rewrite M3 or M7.5 tables)
+
+Post-v1 **M9** adds stronger baselines and paired summaries under
+`artifacts/m9/`. Config: `configs/bench_m9.yaml` (thin smoke:
+`configs/bench_m9_thin.yaml`). The Beijing schema, test split, and MCAR
+10/30/50% + block 8 / 16 grid stay as in M7.5. `real_config` stays
+`configs/real_m7_5.yaml`.
+
+- Does **not** replace `artifacts/m3/`, `artifacts/m7_5/`, or the M3 / M7.5
+  write-ups.
+- New method names (`linear_resid`, `gbm`, `gbm_resid`) are opt-in on the
+  M9 configs. The M3 runner does not implement them yet.
+- Block-linear audit: `docs/milestone_9_walkthrough.md` (WP0). The repo
+  linear fill matches the external reference on one shared mask.
+- Claim numbers and the checklist wait for `docs/m9_results.md` (WP7).
+
 ## Out of scope here
 
 - Implementing the benchmark runner and baseline code (later M3 work packages;

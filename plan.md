@@ -219,7 +219,10 @@ extends the eval contract.
    - **B, app/data:** session binding, ingest rejects, honest export, a single
      imputer factory
 9. **M8 — Gap-regime routing** (latency only; M7.5 hand-off has no quality split)
-10. **M9 — Evidence expansion** (pick one primary track; others optional)
+10. **M9 — Evidence expansion**, primary track **3 — stronger baseline**
+    (planned; spec `docs/milestone_9_plan.md`): GBM and residual-bank
+    probabilistic baselines, paired CIs, normalized headline, a run in the
+    published BeijingAir protocol (PyPOTS / TSI-Bench), cost curve
 
 Detail, tasks, and exit criteria: **Post-v1 milestones (M6–M9, incl. M7.5)** below.
 Stretch items (irregular-time Neural SDE, constrained sampling, privacy)
@@ -414,26 +417,60 @@ product-facing summary and points here for DoD.
 ### M9 — Evidence expansion
 
 - **Goal:** Strengthen credibility or demo friction **without** expanding the
-  v1 Beijing claim by accident. Choose **one primary** track for the milestone
-  DoD; treat the others as optional follow-ons in the same milestone only if
-  capacity allows.
-- **Primary tracks (pick one):**
-  1. **Hosted checkpoint:** downloadable M2 weights + scaler so clone → demo
-     does not require a local full train (still Beijing-scoped unless a
-     generalist from M7 ships).
-  2. **Second domain:** PhysioNet-style or other multivariate series with its
-     own prepare/train/eval notes; claims kept separate from Beijing v1.
-  3. **Stronger baseline:** CSDI / BRITS / Transformer (or similar) as a
-     measuring stick or optional backend — comparison only; no win claimed
-     until measured.
-- **Tasks (per chosen track):** freeze protocol updates in `docs/EVAL.md` /
-  ASSUMPTIONS as needed; scripts + artifacts path; README honesty (scope,
-  non-claims); tests or smoke where applicable.
-- **Exit criteria:** Primary track shipped with docs and a reproduce path;
-  README / failure notes updated so v1 Beijing numbers remain clearly scoped.
+  v1 Beijing claim by accident. One **primary** track carries the milestone
+  DoD; the others are optional follow-ons.
+- **Primary track (chosen): 3 — Stronger baseline / external evidence.**
+  Full spec: **`docs/milestone_9_plan.md`**.
+- **Why this track:** an external evaluation (Dec 2026) re-implemented the
+  M3 protocol outside the repo (`scripts/external_eval/`). Against a
+  gradient-boosting (GBM) imputer with a val-calibrated residual bank, M7.5
+  TimeFill won on every protocol and every feature (MAE −8 to −14%, CRPS −11
+  to −18%; unpaired, numpy masks). The repo still claims only vs LOCF /
+  linear, compares CRPS with `K = 1` point methods, has no paired CIs, puts
+  CO-dominated pooled units in the headline, and has no run in a published
+  protocol. The audit also found that linear block-8 MAE does not reproduce
+  (reference 63.7 vs repo 66.54 / 68.46).
+- **Tasks (work packages):**
+  0. **WP0 Contract + block-linear audit:** `configs/bench_m9*.yaml`,
+     ASSUMPTIONS / EVAL Milestone 9 sections; repo vs reference linear on the
+     same masks; any fix behind a legacy-default flag.
+  1. **WP1 GBM baseline:** `src/baselines/gbm.py`, per-feature
+     HistGradientBoosting on context-only features, fit on train windows,
+     saved with the split-manifest hash; leakage tests.
+  2. **WP2 Residual-bank wrapper:** `ResidualBankEnsemble` for any point
+     imputer (`linear_resid`, `gbm_resid`), fit on val only; same CRPS /
+     coverage code as TimeFill.
+  3. **WP3 Benchmark run:** all methods on the same `MaskComposer` masks;
+     per-cell predictions saved; TimeFill on 3 seed pairs (≈ 12 h CPU), must
+     match `bench_grid/` on shared pairs.
+  4. **WP4 Paired statistics:** window-bootstrap CIs and win rates vs
+     TimeFill, overall and per feature; normalized (M2-std) headline table.
+  5. **WP5 Literature protocol:** BeijingAir (132 features, 24 steps) via
+     PyPOTS / BenchPOTS; TimeFill, CSDI, SAITS, BRITS, linear, LOCF in one
+     harness on the same cells. Protocol verified from current docs first.
+     GPU recommended; can run in parallel after WP0.
+  6. **WP6 Cost curve:** quality vs seconds per window across `K` ×
+     solver steps, next to GBM / linear, hardware recorded.
+  7. **WP7 Claims and docs:** `docs/m9_results.md` claim checklist, README
+     Evidence with normalized + paired headline, EVAL § M9.
+  8. **WP8 (stretch) Station robustness:** extra leave-two-stations-out folds.
+- **Exit criteria:** WP0–WP4, WP6, WP7 done; paired CIs for TimeFill vs every
+  baseline; claim checklist filled honestly (losses included); earlier claim
+  artifacts (`artifacts/m2|m3|m7|m7_5|m8`) byte-identical; WP5 either shipped
+  or listed as not run, with the reason. No CSDI / SAITS / BRITS claim until
+  WP5 measures it.
+- **Out of scope:** model, loss, training, or sampler changes; routing
+  changes; baseline tuning beyond documented defaults.
+- **Other tracks (optional, later):** 1 — hosted checkpoint (downloadable
+  M7.5 weights + scaler + sidecar); 2 — second domain (PhysioNet-style
+  series, claims kept separate from Beijing).
 - **Walkthrough:** `docs/milestone_9_walkthrough.md` when work starts.
-- **Suggested order after M6–M8:** hosted checkpoint if demo UX is the
-  bottleneck; second domain or stronger baseline if portfolio evidence is.
+- **Depends on:** M7.5 (claim checkpoint, split pinning, per-feature metrics),
+  M8 (routing contract; WP6 only supplies numbers to it).
+- **WP0 (done).** Contract and block-linear audit: `configs/bench_m9.yaml` and `configs/bench_m9_thin.yaml`, `src/eval/m9_config.py`, Milestone 9 sections in `ASSUMPTIONS.md` and `docs/EVAL.md`, `scripts/m9_audit_block_linear.py`, `tests/test_m9_contract.py`. The audit table and conclusion are in `docs/milestone_9_walkthrough.md`. `src/baselines/linear.py` is unchanged.
+- **Decision.** Fills match, so there is no `linear_impl` flag. Truth is the inverse transform under `m_native`. An edge target includes a native gap that reaches time 0 or the last time. `real_config` must be `configs/real_m7_5.yaml`. `baselines.point_k` stays omitted because the runner never reads it.
+- **Command.** `py -3 -m pytest tests/test_m9_contract.py -q` → 20 passed in 8.66s. `py -3 scripts/m9_audit_block_linear.py --config configs/bench_m9.yaml --mask-seeds 0-19 --reference-seeds 40` → exit 0.
+- **Numbers.** Seed 0, block 8, both fills MAE 68.390 (max abs diff 4.9e-4). Same mask with the M2 mean is 68.461. JAX seeds 0–19: mean 64.71, sd 2.07, range 60.29–68.39. Numpy seeds 0–39: mean 64.03, sd 1.28, range 61.02–66.95. M7.5's 66.54 is JAX seeds 0, 1, and 2, all inside that range.
 
 ---
 
@@ -452,7 +489,7 @@ product-facing summary and points here for DoD.
 | Flat MLP ignores temporal structure | Use temporal score architecture from Phase 1 |
 | Irregular time is hard | Start with windowed regular grids + masks; add time encodings next (still deferred after M7.5: timestamps are validated but unused by the model) |
 | Sampling too slow for Streamlit | Pretrained checkpoints; fewer steps / smaller `K` in the UI |
-| Overclaiming vs CSDI | Position as continuous-time / irregular-time JAX implementation with uncertainty UX, not “first ever imputer” |
+| Overclaiming vs CSDI | Position as continuous-time / irregular-time JAX implementation with uncertainty UX, not “first ever imputer”; M9 WP5 measures CSDI in one harness before any claim |
 | Metric gaming | Pre-register protocols in Phase 0; report failures |
 | Project collapses into “CSDI in JAX” | Keep SDE+Diffrax primary; ship irregular-time or label it deferred; benchmark vs CSDI in M3 |
 | Universal path overclaims v1 Beijing results | Keep M6–M9 claims scoped; do not silently remap schemas or merge eval tables |
@@ -464,6 +501,10 @@ product-facing summary and points here for DoD.
 | App returns fills for the wrong upload, or the download mixes invented / overwritten cells | M7.5 Track B: content-hash binds, clear on failure, native-preserving export without pad rows |
 | Re-preparing data silently leaks train windows into "test" | M7.5 WP0: split manifest next to the checkpoint; benchmark refuses a mismatch |
 | M7.5 refactor silently changes v1 numbers | Legacy-default flags, checkpoint sidecar + fallback, frozen-artifact rule |
+| Claims only vs weak baselines; CRPS "wins" vs `K = 1` point fills | M9 WP1–WP3: GBM and residual-bank probabilistic baselines on the same masks |
+| Small gaps read as wins without paired evidence; CO dominates pooled metrics | M9 WP4: paired window-bootstrap CIs, per-feature and normalized headline |
+| Baseline implementation differs from its spec (block-8 linear does not reproduce) | M9 WP0: audit vs the external reference on identical masks; fix behind a flag |
+| Quality gains hide a large compute cost | M9 WP6: cost curve (K × steps) next to GBM / linear, hardware recorded |
 
 ---
 

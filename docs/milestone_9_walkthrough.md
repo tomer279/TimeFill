@@ -296,6 +296,8 @@ the §1.1 three-seed mean is 26.68. Linear on this same mask is 32.46
   observed cells equal the observation; fit refuses train or test windows.
 - **Done when:** both wrapped methods run on `bench_m9_thin.yaml`.
 
+WP2 close: `save` records the resid config and the point-imputer class; a GBM bank also stores the sha256 of `gbm/fit_meta.json`, and `load` rejects a different imputer. `save(directory, overwrite=False)`. `py -3 scripts/m9_residual_smoke.py` fit both banks on all val windows and scored the first 64 val windows (`smoke.split`), mask seed 0, `k_samples` 50. MCAR 10%: linear_resid MAE 24.47, CRPS 19.23, coverage_90 0.893; gbm_resid MAE 21.23, CRPS 16.66, coverage_90 0.881. That slice overlaps the fit split. `--split test --overwrite` scores the first 64 test windows without refitting on them: MCAR 10% coverage_90 is 0.895 (linear_resid) and 0.877 (gbm_resid); CRPS is 18.29 and 14.87 against the reference 26.14 and 20.91. Sixty-four windows and one mask seed are not that table. WP3 loads the saved GBM before wrapping; an unsaved GBM has no `fit_meta` path.
+
 ### WP3 — M9 benchmark run on the M7.5 grid (E1, E2, E3)
 
 - Extend the benchmark runner so `methods:` accepts the new names. Fit

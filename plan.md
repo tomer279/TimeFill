@@ -475,6 +475,10 @@ product-facing summary and points here for DoD.
 - **Decision.** The cell cap is split evenly across the four families with no refill, subsample seed 123, and a native gap that is also hidden is still predicted. `early_stopping` stays sklearn `"auto"`; `impute` takes rank-3 float32 and rounds float64 inputs.
 - **Command.** `py -3 -m pytest -q` → 351 passed in 153.47s.
 - **Numbers.** Train fit took 31.7 s. MCAR 10% on MaskComposer mask seed 0 scored MAE 26.75 on 40,737 test cells, against reference seed 0 at 26.28, the three-seed mean 26.68, and linear 32.46 on the same mask.
+- **WP2 (done).** `src/baselines/residual_bank.py` adds `ResidualBankEnsemble`; `src/baselines/__init__.py` does not export it. `tests/test_m9_residual_bank.py` covers it, `scripts/m9_residual_smoke.py` scores the thin file, and `GbmImputer.fit_meta_path` records the GBM meta file. The close note is in `docs/milestone_9_walkthrough.md`.
+- **Decision.** Residuals are in scaler units, fit on val only, and MAE uses the wrapped point fill. `save(directory, overwrite=False)` stores the resid config plus the imputer class, and for GBM the sha256 of `fit_meta.json`. Duplicate `row_index` values are rejected. `--split` changes only the score split.
+- **Command.** `py -3 -m pytest -q` → 357 passed in 195.19s. `py -3 scripts/m9_residual_smoke.py` and `py -3 scripts/m9_residual_smoke.py --split test --overwrite` both exited 0.
+- **Numbers.** Both runs use `k_samples` 50, mask seed 0, and the first 64 windows. MCAR 10% on val: linear_resid MAE 24.47, CRPS 19.23, coverage_90 0.893; gbm_resid MAE 21.23, CRPS 16.66, coverage_90 0.881. On test: linear_resid MAE 22.88, CRPS 18.29, coverage_90 0.895; gbm_resid MAE 19.25, CRPS 14.87, coverage_90 0.877. Reference CRPS is 26.14 and 20.91; 64 windows are not that table.
 
 ---
 

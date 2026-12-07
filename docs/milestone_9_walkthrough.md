@@ -268,6 +268,12 @@ comparison.
   and its MCAR 10% test MAE on mask seed 0 is within ~1.0 of the reference
   value in §1.1 (26.7), or the walkthrough explains the gap.
 
+**Result (WP1).** Train fit took 31.7 s. MCAR 10%, `MaskComposer` mask seed 0,
+test split: MAE 26.75 on 40,737 cells. Those are the benchmark's masks, not a
+cell-matched rerun of the reference numpy draw. Reference seed 0 is 26.28;
+the §1.1 three-seed mean is 26.68. Linear on this same mask is 32.46
+(`artifacts/m7_5/bench_grid/metrics_by_rate.csv`).
+
 ### WP2 — Residual-bank probabilistic wrapper (E2)
 
 - New `src/baselines/residual_bank.py` with `ResidualBankEnsemble(point_imputer)`:

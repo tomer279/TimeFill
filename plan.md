@@ -471,6 +471,10 @@ product-facing summary and points here for DoD.
 - **Decision.** Fills match, so there is no `linear_impl` flag. Truth is the inverse transform under `m_native`. An edge target includes a native gap that reaches time 0 or the last time. `real_config` must be `configs/real_m7_5.yaml`. `baselines.point_k` stays omitted because the runner never reads it.
 - **Command.** `py -3 -m pytest tests/test_m9_contract.py -q` → 20 passed in 8.66s. `py -3 scripts/m9_audit_block_linear.py --config configs/bench_m9.yaml --mask-seeds 0-19 --reference-seeds 40` → exit 0.
 - **Numbers.** Seed 0, block 8, both fills MAE 68.390 (max abs diff 4.9e-4). Same mask with the M2 mean is 68.461. JAX seeds 0–19: mean 64.71, sd 2.07, range 60.29–68.39. Numpy seeds 0–39: mean 64.03, sd 1.28, range 61.02–66.95. M7.5's 66.54 is JAX seeds 0, 1, and 2, all inside that range.
+- **WP1 (done).** `src/baselines/gbm.py` adds `GbmImputer`; `src/baselines/__init__.py` does not export it. `pyproject.toml` gains an optional `baselines` extra, `tests/test_m9_gbm.py` covers it, and the seed-0 result is in `docs/milestone_9_walkthrough.md`.
+- **Decision.** The cell cap is split evenly across the four families with no refill, subsample seed 123, and a native gap that is also hidden is still predicted. `early_stopping` stays sklearn `"auto"`; `impute` takes rank-3 float32 and rounds float64 inputs.
+- **Command.** `py -3 -m pytest -q` → 351 passed in 153.47s.
+- **Numbers.** Train fit took 31.7 s. MCAR 10% on MaskComposer mask seed 0 scored MAE 26.75 on 40,737 test cells, against reference seed 0 at 26.28, the three-seed mean 26.68, and linear 32.46 on the same mask.
 
 ---
 

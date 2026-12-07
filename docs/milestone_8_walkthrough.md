@@ -30,7 +30,7 @@ slice surprises us). Default behavior stays **always TimeFill**.
 |---|---|
 | Stretch | Second specialist network, block-gap curriculum, irregular Δt, overlapping-window stitching |
 | **M9** | Hosted checkpoint, second domain, CSDI / BRITS / Transformer |
-| Pre-M8 audit | Sidecar check on the benchmark, pad-aware charts, split pin, original-unit checkpoint selection, prepare stride/split, multi-station reject, CRPS memory. Treated as landed. Do not redo them here. |
+| Pre-M8 audit | In the code: bench sidecar check (missing keys skipped), nonempty artifact dir needs `--overwrite`, `--smoke` refuses `artifacts/m3` and `artifacts/m7_5/bench_grid`, pad-aware charts, split pin, original-unit selection on the next train (current checkpoint unchanged), `stride < seq_len` refused unless the split is by entity, multi-station reject, CRPS via the sorted pairwise formula (no K×K block). |
 
 M8 must **not** write into `artifacts/m3/` or `artifacts/m7_5/bench_grid/`,
 and must **not** describe a fast linear fill as a quality win.

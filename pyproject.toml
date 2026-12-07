@@ -50,6 +50,10 @@ app = [
 dev = [
     "pytest>=8.0",
 ]
+# GBM baseline (M9). Core tests skip this extra when it is absent.
+baselines = [
+    "scikit-learn>=1.3",
+]
 # Optional CUDA install is platform-specific; see README (JAX docs).
 # Example (do not pin blindly): pip install -U "jax[cuda12]"
 

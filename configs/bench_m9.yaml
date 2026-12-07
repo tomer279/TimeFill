@@ -1,0 +1,84 @@
+# Milestone 9 benchmark contract (WP0). Same grid as configs/bench_m7_5.yaml.
+# Do not pass this file to scripts/run_m3_benchmark.py until WP3: gbm and
+# linear_resid are names only, and that runner KeyErrors on an unknown method.
+# real_config is pinned here. --real-config overrides it.
+real_config: configs/real_m7_5.yaml
+
+data:
+  processed_dir: data/processed/m2
+  checkpoint: artifacts/m7_5/train/checkpoints/best_score_net.eqx
+  scaler: artifacts/m7_5/train/checkpoints/feature_scaler.npz
+  split: test
+  n_features: 6
+  feature_names:
+    - PM2.5
+    - PM10
+    - SO2
+    - NO2
+    - CO
+    - O3
+  seq_len: 64
+
+protocols:
+  mcar_rates:
+    - 0.10
+    - 0.30
+    - 0.50
+  block:
+    enabled: true
+    block_len: 8
+    extra_lens: [16]
+
+sample:
+  K_samples: 50
+  solver_steps: 100
+  diffusion_impl: diagonal
+  point_estimate: median
+
+seeds:
+  mask: [0, 1, 2]
+  sample: [1, 2, 3]
+
+methods:
+  - timefill
+  - locf
+  - linear
+  - linear_resid
+  - gbm
+  - gbm_resid
+
+baselines:
+  edge_policy: train_feature_mean
+  point_metrics: degenerate_k1
+  resid_bank:
+    k_samples: 50
+    fit_split: val
+    fit_mask_seeds: [201, 202, 203, 204]
+    distance_bins: [1.5, 2.5, 4.5, 8.5, 50]
+    level_bins: 5
+    min_cell_count: 30
+  gbm:
+    fit_split: train
+    fit_mask_seeds: [101, 102, 103, 104]
+    max_cells_per_feature: 200000
+    loss: absolute_error
+    max_iter: 300
+    learning_rate: 0.1
+    max_leaf_nodes: 63
+    random_state: 0
+    artifact_dir: artifacts/m9/baselines
+
+report:
+  normalized_metrics: true
+  paired:
+    reference_method: timefill
+    bootstrap: {unit: window, n_boot: 2000, seed: 0, ci: 0.95}
+
+save_predictions: true
+artifact_dir: artifacts/m9/bench
+
+smoke:
+  max_windows: null
+  K_samples: 2
+  solver_steps: 10
+  split: val

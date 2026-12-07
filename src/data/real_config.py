@@ -38,7 +38,7 @@ from src.data.config import (
     TrainConfig,
     _require_keys,
 )
-from src.data.real.specs import default_beijing_features
+from src.data.real.specs import WindowSpec, default_beijing_features
 from src.models.score_net import ScoreNetConfig
 
 _REQUIRED_ROOT_KEYS = ("data", "sde", "train", "sample")
@@ -570,6 +570,9 @@ class RealDataConfig:
                 f"{sorted(unknown)}"
             )
         self.split.validate()
+        WindowSpec(self.window.seq_len, self.window.stride).validate(
+            self.split.split_mode
+        )
 
     def resolve_processed_dir(self, repo_root: Path) -> Path:
         """Resolve ``processed_dir`` against ``repo_root`` when relative.

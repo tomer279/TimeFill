@@ -717,6 +717,8 @@ class M2Trainer:
             m_native=native,
             runner=runner,
             select_by=protocol.select_by,
+            scaler=self.pool.scaler,
+            point_estimate=str(self.config.sample.point_estimate),
         )
 
     def _maybe_select(

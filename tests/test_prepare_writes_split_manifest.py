@@ -126,3 +126,13 @@ def test_prepare_layout_refuses_overlap_with_index_split() -> None:
     layout = _prepare_module().resolve_prepare_layout
     with pytest.raises(ValueError, match="split_mode=index"):
         layout({"seq_len": 64, "stride": 32, "split_mode": "entity"}, "index")
+
+
+def test_prepare_layout_allows_overlap_for_entity_split() -> None:
+    """Stations stay whole, so overlapping windows do not cross the split."""
+    spec, mode = _prepare_module().resolve_prepare_layout(
+        {"seq_len": 64, "stride": 32, "split_mode": "entity"},
+        None,
+    )
+    assert spec.stride == 32
+    assert mode == "entity"

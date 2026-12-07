@@ -13,6 +13,12 @@ and after the run.
 mask seed 0, sample seed 1, `n_seeds=1`. Source:
 `artifacts/m8/routed.csv`.
 
+The recorded commands did not pass `--real-config`. At the results commit
+`015c46d`, `scripts/run_m8_routed.py` already defaulted to
+`configs/real_m7_5.yaml`. The gap-length script did the same at `6084b49`.
+Commit `7d34f7b` only wrote that path into `configs/bench_m8.yaml`. These
+numbers were not re-run.
+
 The cutoff stays unset because `artifacts/m8/gap_length.csv` already shows
 TimeFill with the lower MAE at every length. Interior length 1 is 20.8
 versus linear 25.8. Edge linear stays about 140–150.

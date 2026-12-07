@@ -122,13 +122,9 @@ def resolve_prepare_layout(
         split_mode = str(data.get("split_mode", "entity"))
     else:
         split_mode = str(split_mode_flag)
-    if stride < seq_len and split_mode == "index":
-        raise ValueError(
-            "refusing overlapping windows with split_mode=index "
-            f"(stride={stride}, seq_len={seq_len}); "
-            "use split_mode=entity or stride=seq_len"
-        )
-    return WindowSpec(seq_len=seq_len, stride=stride), split_mode
+    spec = WindowSpec(seq_len=seq_len, stride=stride)
+    spec.validate(split_mode)
+    return spec, split_mode
 
 
 def build_and_save(data: Mapping[str, Any], split_mode: str | None) -> Path:
@@ -157,7 +153,7 @@ def build_and_save(data: Mapping[str, Any], split_mode: str | None) -> Path:
     )
     loader = BeijingCsvLoader(BeijingLoadSpec(feature_names=feature_names))
     sites = loader.load_directory(paths)
-    dataset = RealWindowBuilder(window_spec).build(sites)
+    dataset = RealWindowBuilder(window_spec, split_mode).build(sites)
     fractions = SplitFractions(
         train=float(data["train_fraction"]),
         val=float(data["val_fraction"]),

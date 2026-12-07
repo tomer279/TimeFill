@@ -18,7 +18,7 @@ update_ema
 make_val_impute_runner
     One filter-jitted impute runner; model is an argument.
 score_val_impute
-    Mean CRPS or MAE over fixed protocols in normalized space.
+    Mean CRPS or MAE over fixed protocols, in original units when a scaler is set.
 """
 
 from __future__ import annotations
@@ -31,9 +31,10 @@ import jax
 import jax.numpy as jnp
 import numpy as np
 
+from src.data.normalize import FeatureScaler
 from src.data.real.masks import MaskComposer, compose_train_mask
 from src.data.schema import apply_missing_sentinel
-from src.eval.m2_val_impute import metric_observation_mask
+from src.eval.m2_val_impute import OriginalScaleRestorer, metric_observation_mask
 from src.eval.metrics import EvalTensors, empirical_crps, masked_mae
 from src.models.score_from_eps import as_score_model
 from src.models.score_net import ConditionalScoreNet
@@ -100,6 +101,10 @@ class ValImputeBundle:
         Jitted ``(model, observations, mask, key) -> (samples, mean)``.
     select_by : str
         ``val_impute_crps`` or ``val_impute_mae``.
+    scaler : FeatureScaler or None
+        Train scaler. ``None`` keeps the score in normalized space.
+    point_estimate : str
+        MAE fill: ``mean`` or ``median``. Ignored for CRPS.
     """
 
     fixed: FixedValImputeSet
@@ -107,6 +112,8 @@ class ValImputeBundle:
     m_native: jnp.ndarray
     runner: Callable
     select_by: str
+    scaler: FeatureScaler | None = None
+    point_estimate: str = "mean"
 
 
 def init_ema(model: ConditionalScoreNet) -> ConditionalScoreNet:
@@ -265,7 +272,10 @@ def score_val_impute(
         model: ConditionalScoreNet,
         bundle: ValImputeBundle,
 ) -> float:
-    """Mean CRPS or MAE over fixed protocols in normalized space.
+    """Mean CRPS or MAE over fixed protocols.
+
+    A bundle with a scaler scores original units. MAE uses
+    ``bundle.point_estimate``; CRPS always uses the sample cloud.
 
     Parameters
     ----------
@@ -279,25 +289,55 @@ def score_val_impute(
     float
         Mean metric over protocols (lower is better).
     """
-    scores: list[float] = []
-    for proto_i, protocol in enumerate(bundle.fixed.masks):
-        m_art = bundle.fixed.masks[protocol]
-        m_train = compose_train_mask(bundle.m_native, m_art)
-        x_obs = apply_missing_sentinel(bundle.values, m_train)
-        key = jax.random.fold_in(bundle.fixed.sample_key, proto_i)
-        samples, mean = bundle.runner(model, x_obs, m_train, key)
-        metric_mask = metric_observation_mask(bundle.m_native, m_art)
-        tensors = EvalTensors(
-            truth=bundle.values,
-            mean=mean,
-            samples=samples,
-            mask=metric_mask,
-        )
-        if bundle.select_by == SELECT_MAE:
-            scores.append(float(masked_mae(tensors)))
-        else:
-            scores.append(float(empirical_crps(tensors)))
+    scores = [
+        _protocol_score(model, bundle, protocol, proto_i)
+        for proto_i, protocol in enumerate(bundle.fixed.masks)
+    ]
     return float(np.mean(np.asarray(scores, dtype=np.float64)))
+
+
+def _protocol_score(
+        model: ConditionalScoreNet,
+        bundle: ValImputeBundle,
+        protocol: str,
+        proto_i: int,
+) -> float:
+    """Score one fixed protocol in the bundle's reporting units."""
+    m_art = bundle.fixed.masks[protocol]
+    m_train = compose_train_mask(bundle.m_native, m_art)
+    x_obs = apply_missing_sentinel(bundle.values, m_train)
+    key = jax.random.fold_in(bundle.fixed.sample_key, proto_i)
+    samples, mean = bundle.runner(model, x_obs, m_train, key)
+    truth, mean, samples = _selection_scale(bundle, mean, samples)
+    tensors = EvalTensors(
+        truth=truth,
+        mean=mean,
+        samples=samples,
+        mask=metric_observation_mask(bundle.m_native, m_art),
+    )
+    if bundle.select_by == SELECT_MAE:
+        return float(masked_mae(tensors, point_estimate=bundle.point_estimate))
+    return float(empirical_crps(tensors))
+
+
+def _selection_scale(
+        bundle: ValImputeBundle,
+        mean: jnp.ndarray,
+        samples: jnp.ndarray,
+) -> tuple[jnp.ndarray, jnp.ndarray, jnp.ndarray]:
+    """Inverse-transform truth and posterior when a scaler is attached.
+
+    The returned mean is the mean of restored samples, matching the bench.
+    """
+    if bundle.scaler is None:
+        return bundle.values, mean, samples
+    restorer = OriginalScaleRestorer(bundle.scaler)
+    truth = restorer.restore_windows(bundle.values, bundle.m_native)
+    mean_orig, samples_orig = restorer.restore_mean_from_samples(
+        samples,
+        bundle.m_native,
+    )
+    return truth, mean_orig, samples_orig
 
 
 def _artificial_mask_for_protocol(

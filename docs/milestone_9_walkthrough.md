@@ -367,6 +367,8 @@ WP3 close: `py -3 scripts/run_m3_benchmark.py --config configs/bench_m9.yaml` ex
 - **Done when:** for every protocol the paired table says whether TimeFill vs
   `gbm_resid` CIs exclude zero, for MAE and CRPS, overall and per feature.
 
+WP4 close: `py -3 scripts/m9_paired.py --config configs/bench_m9.yaml` exited 0. `paired.csv` has 350 rows and `headline.csv` has 30. Every TimeFill vs `gbm_resid` interval excludes zero, for MAE and CRPS, overall and per feature. The difference is `gbm_resid − timefill`. Overall MAE gaps are 3.82, 3.79, 3.00, 8.81, and 14.51 on mcar10, mcar30, mcar50, block 8, and block 16. Pairing uses mask seeds at sample seed 1. The win rate is strict and uses that row's metric. `protocol` is the filename slug. The std vector is the M2 scaler, written to `headline_meta.json`; `normalized_std.json` is unchanged. A window with no targets is dropped, and a window that is empty on only some mask seeds is the mean of the seeds that have targets. The interval is the percentile interval of the resampled window means. `feature = all` stays the original-unit window mean. The normalized number is the headline, which is what keeps CO from dominating the claim. A `K = 1` method uses its stored float32 point as the single draw, because the saved sample is float16 and was breaking exact-match coverage. Residual and TimeFill coverage is still recomputed from the saved samples, so it can sit about 0.003 away from `metrics_summary.csv`. Point-method coverage is an exact-match rate. Paired rows weight windows equally and the headline weights cells, so neither copies `metrics_summary.csv`.
+
 ### WP5 — Literature-protocol run: BeijingAir in PyPOTS / TSI-Bench (E7)
 
 Goal: one table where TimeFill, CSDI, SAITS, BRITS, linear, and LOCF are all

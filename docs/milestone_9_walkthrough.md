@@ -416,6 +416,32 @@ comparison is direct rather than a ratio to linear.
 - Compute: GPU strongly recommended (CSDI and TimeFill). This WP can run in
   parallel with WP3–WP4.
 
+**WP5 decisions** (recorded here; the seed line is a deviation from the spec):
+
+- Train and score only the Table 2 cell: point missing, rate 0.1.
+  `subseq` and `block` are documented, not trained.
+- CSDI and TimeFill point metrics are the mean of `K=50` draws.
+- The spec allows one seed only for CSDI and TimeFill, and asks for 3
+  seeds for the other methods when compute allows. SAITS and BRITS are
+  cheap at about 850 train windows, so the results table is keyed by
+  method and seed and those two should be run at seeds 0, 1, and 2.
+  This code does not launch that GPU work. CSDI and TimeFill stay at
+  one seed.
+- CSDI width is the CSDI paper appendix (4 layers, 64 channels, 8 heads,
+  embeddings 128 / 16 / 128) plus the PyPOTS constructor defaults. The
+  TSI-Bench HPO file is not in this repo. The run records the parameter
+  count next to the published 244,833.
+- The check against published 0.112 is PyPOTS `Lerp` and `LOCF`
+  (`lerp`, `locf_pypots`). Repo `linear` and `locf` fill window edges
+  with the train mean, so they are separate rows.
+- TimeFill train windows store the protocol context mask as the native
+  mask, with the sentinel on hidden cells. Val and test native masks
+  stay the dataset's own missingness. The trainer still draws its mixed
+  masks on top of that. Scoring uses the protocol indicating mask, saved
+  before the train alignment.
+- BRITS reference MAE is 0.127 (0.001). In Table 2, 0.142 (0.001) is
+  Transformer.
+
 ### WP6 — Cost and quality trade-off (E8)
 
 - `scripts/m9_cost_curve.py` on the Beijing test split, mask seed 0, sample

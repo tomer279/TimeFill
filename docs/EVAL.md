@@ -331,6 +331,53 @@ Post-v1 **M9** adds stronger baselines and paired summaries under
   linear fill matches the external reference on one shared mask.
 - Claim numbers and the checklist wait for `docs/m9_results.md` (WP7).
 
+### Literature protocol (WP5)
+
+One published BeijingAir setting, scored in one harness. Source of the
+loader: BenchPOTS `preprocess_beijing_air_quality` (PyPOTS 2.1 docs).
+Source of the reference numbers: Du et al., arXiv:2406.12747v2, Table 2
+and the BeijingAir detail table. 10% point missing only. Subsequence and
+block are loader patterns (`point`, `subseq`, `block`) and are not trained.
+
+- 12 stations × 11 numeric columns (`wd` dropped) = 132 features.
+  Windows are length 24. The loader calls `sliding_window(X, n_steps)`
+  with no stride argument, so the window step is the loader default
+  (non-overlapping when that default equals `n_steps`).
+- Month split: first 28 months train, next 10 validation, the rest test.
+- Normalization is a train `StandardScaler` (z-score). No log1p.
+  If that scaler rejects the dataset's own NaNs, prepare refits with
+  `nanmean` / `nanstd` (`ddof=0`) and leaves those NaNs missing. The
+  note is `docs/m9_literature_protocol.json`.
+- Artificial missingness is applied after scaling. Scored cells are
+  native-observed and hidden in `X` (NaN in `X`, finite in `X_ori`).
+  An observed z-score of 0 stays a number. Mask `1` means observed.
+  Missing stored values are the sentinel `0.0`.
+- MAE / MSE / MRE match `pypots.nn.functional.calc_mae`, `calc_mse`, and
+  `calc_mre` (masked sum, denominator `+ 1e-12`). For CSDI and TimeFill
+  the point metrics use the mean of `K=50` samples. CRPS and
+  `coverage_90` use those same cells.
+- Reference, BeijingAir, 10% point, normalized MAE / MSE / MRE:
+  linear 0.112 / 0.114 / 0.149; LOCF 0.188 / 0.243 / 0.250;
+  CSDI 0.102 (0.010) / 0.507 (0.235) / 0.135 (0.014);
+  BRITS 0.127 (0.001) / 0.101 (0.002) / 0.169 (0.001);
+  SAITS 0.155 (0.004) / 0.124 (0.004) / 0.206 (0.005).
+  Published parameter counts: CSDI 244,833, SAITS 7,153,808, BRITS 3,598,496.
+- Our CSDI / SAITS / BRITS widths are the fallback in
+  `scripts/run_m9_literature.py` (CSDI paper appendix and the PyPOTS
+  quick-start). They are not the TSI-Bench HPO file. The spec allows
+  one seed only for CSDI and TimeFill; SAITS and BRITS should be run
+  at seeds 0, 1, and 2. The table is keyed by method and seed.
+  Decisions are in `docs/milestone_9_walkthrough.md` (WP5 decisions).
+- Repo `linear` / `locf` fill window-edge gaps with the train mean.
+  PyPOTS `Lerp` / `LOCF` (`lerp`, `locf_pypots`) back-fill and
+  forward-fill them. The published 0.112 check is `lerp`.
+- TimeFill train windows store the protocol context mask as the native
+  mask, with the sentinel on hidden cells. Val and test native masks
+  stay the dataset's own missingness. Scoring uses the protocol masks,
+  after the checkpoint scaler's forward and inverse. Each row records
+  its device. The run note in `docs/m9_literature_run.json` describes
+  the last process. No win is claimed from this section.
+
 ## Out of scope here
 
 - Implementing the benchmark runner and baseline code (later M3 work packages;

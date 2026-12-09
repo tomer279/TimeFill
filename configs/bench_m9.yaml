@@ -1,6 +1,4 @@
-# Milestone 9 benchmark contract (WP0). Same grid as configs/bench_m7_5.yaml.
-# Do not pass this file to scripts/run_m3_benchmark.py until WP3: gbm and
-# linear_resid are names only, and that runner KeyErrors on an unknown method.
+# Milestone 9 benchmark contract. Same grid as configs/bench_m7_5.yaml.
 # real_config is pinned here. --real-config overrides it.
 real_config: configs/real_m7_5.yaml
 

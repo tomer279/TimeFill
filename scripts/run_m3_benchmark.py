@@ -10,6 +10,7 @@ Example
 -------
 python scripts/run_m3_benchmark.py --config configs/bench_m3.yaml
 python scripts/run_m3_benchmark.py --config configs/bench_m7_5.yaml --overwrite
+python scripts/run_m3_benchmark.py --config configs/bench_m9.yaml
 """
 
 from __future__ import annotations
@@ -59,9 +60,11 @@ _DEFAULT_REAL = _REPO_ROOT / "configs" / "real_m2.yaml"
 _CITED_ARTIFACT_DIRS = frozenset({
     "artifacts/m3",
     "artifacts/m7_5/bench_grid",
+    "artifacts/m9/bench",
 })
 _DEFAULT_POINT_ESTIMATE = "mean"
 _T_EPS_ABS_TOL = 1.0e-12
+_LEGACY_METHODS = frozenset({"timefill", "locf", "linear"})
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
@@ -617,8 +620,8 @@ def refuse_smoke_cited_dir(path: Path, repo_root: Path, smoke: bool) -> None:
     Raises
     ------
     ValueError
-        When ``smoke`` is true and ``path`` is ``artifacts/m3`` or
-        ``artifacts/m7_5/bench_grid``.
+        When ``smoke`` is true and ``path`` is ``artifacts/m3``,
+        ``artifacts/m7_5/bench_grid``, or ``artifacts/m9/bench``.
     """
     if not smoke:
         return
@@ -760,8 +763,15 @@ def main(argv: list[str] | None = None) -> list[dict]:
         f"{plan.describe()}; real_config={real_config}; "
         f"seed_pairs={len(plan.seed_pairs)}"
     )
+    if _is_m9(plan.selection.methods):
+        from src.eval.m9_benchmark import run_m9_benchmark
+        from src.eval.m9_config import BenchM9Config
+
+        BenchM9Config(raw).validate()
     data = load_data_bundle(plan)
     context = load_impute_context(plan, real_config)
+    if _is_m9(plan.selection.methods):
+        return run_m9_benchmark(plan, data, context, raw, _REPO_ROOT)
     rows, features, panel_view = _run_seed_grid(plan, data, context)
     paths = M3ArtifactPaths(plan.paths.artifact_dir)
     paths.ensure()
@@ -786,6 +796,22 @@ def main(argv: list[str] | None = None) -> list[dict]:
     print(f"Wrote {paths.per_feature_csv()}")
     print(f"Wrote {paths.comparison_panel()}")
     return [row.as_dict() for row in rows]
+
+
+def _is_m9(methods: tuple[str, ...]) -> bool:
+    """Return True when the method list is not only TimeFill, LOCF, and linear.
+
+    Parameters
+    ----------
+    methods : tuple of str
+        ``methods`` from the bench file.
+
+    Returns
+    -------
+    bool
+        True for the M9 names.
+    """
+    return not set(methods) <= _LEGACY_METHODS
 
 
 def _run_seed_grid(

@@ -326,7 +326,7 @@ Post-v1 **M9** adds stronger baselines and paired summaries under
 - Does **not** replace `artifacts/m3/`, `artifacts/m7_5/`, or the M3 / M7.5
   write-ups.
 - New method names (`linear_resid`, `gbm`, `gbm_resid`) are opt-in on the
-  M9 configs. The M3 runner does not implement them yet.
+  M9 configs. `scripts/run_m3_benchmark.py` runs them from those files.
 - Block-linear audit: `docs/milestone_9_walkthrough.md` (WP0). The repo
   linear fill matches the external reference on one shared mask.
 - Claim numbers and the checklist wait for `docs/m9_results.md` (WP7).

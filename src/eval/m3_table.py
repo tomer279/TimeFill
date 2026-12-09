@@ -37,7 +37,7 @@ from pathlib import Path
 from src.eval.metrics import MetricsTable
 
 _POINT_K = 1
-_POINT_METHODS = frozenset({"locf", "linear"})
+_POINT_METHODS = frozenset({"locf", "linear", "gbm"})
 _CSV_FIELDS = (
     "method",
     "protocol",
@@ -601,7 +601,7 @@ def point_method_names() -> frozenset[str]:
     Returns
     -------
     frozenset of str
-        ``{\"locf\", \"linear\"}``.
+        ``{\"locf\", \"linear\", \"gbm\"}``.
     """
     return _POINT_METHODS
 

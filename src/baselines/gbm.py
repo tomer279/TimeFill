@@ -19,12 +19,15 @@ context_design
     Normalized context matrix, shape ``(B, T, 7F + 1)``.
 """
 
+# pylint: disable=too-many-lines,import-outside-toplevel
+
 from __future__ import annotations
 
 import json
-import time
+import time as time_mod
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Literal, TypedDict, cast
 
 import jax
 import jax.numpy as jnp
@@ -44,6 +47,19 @@ from src.data.schema import (
     TIME_AXIS,
 )
 from src.eval.split_pin import read_split_manifest, verify_split_manifest
+
+_LossName = Literal["squared_error", "absolute_error", "poisson", "quantile"]
+
+
+class _RegressorKwargs(TypedDict):
+    """Constructor arguments passed to ``HistGradientBoostingRegressor``."""
+
+    loss: _LossName
+    max_iter: int
+    learning_rate: float
+    max_leaf_nodes: int
+    random_state: int
+
 
 _MASK_TOL = 1e-6
 _MISSING_FEATURE = -99.0
@@ -123,7 +139,7 @@ def context_design(
 
 
 @dataclass(frozen=True)
-class GbmFitConfig:
+class GbmFitConfig:  # pylint: disable=too-many-instance-attributes
     """Tree hyperparameters and the train-mask seeds.
 
     Public methods
@@ -164,7 +180,7 @@ class GbmFitConfig:
         """
         return int(self.max_cells_per_feature) // _N_FAMILIES
 
-    def regressor_kwargs(self) -> dict[str, object]:
+    def regressor_kwargs(self) -> _RegressorKwargs:
         """Return the sklearn constructor arguments.
 
         Returns
@@ -174,7 +190,7 @@ class GbmFitConfig:
             and ``random_state``. Early stopping stays at the sklearn default.
         """
         return {
-            "loss": str(self.loss),
+            "loss": cast(_LossName, str(self.loss)),
             "max_iter": int(self.max_iter),
             "learning_rate": float(self.learning_rate),
             "max_leaf_nodes": int(self.max_leaf_nodes),
@@ -247,6 +263,8 @@ class GbmImputer:
         Write models, the scaler, and ``fit_meta.json``.
     load
         Read them back and reject a manifest hash mismatch.
+    fit_meta_path
+        Path of the ``fit_meta.json`` from ``save`` or ``load``.
     is_fitted
         Whether ``fit`` or ``load`` has populated the models.
 
@@ -264,6 +282,8 @@ class GbmImputer:
         Split-manifest hashes from the fit.
     _config : dict or None
         JSON-ready copy of the fit config.
+    _fit_meta_path : pathlib.Path or None
+        ``fit_meta.json`` written by ``save`` or read by ``load``.
     """
 
     def __init__(self) -> None:
@@ -275,6 +295,7 @@ class GbmImputer:
         self._index_hash = None
         self._windows_hash = None
         self._config = None
+        self._fit_meta_path = None
 
     def is_fitted(self) -> bool:
         """Return whether models and a scaler are loaded.
@@ -314,7 +335,7 @@ class GbmImputer:
             If the manifest does not match, a row is not in train, the
             arrays are not those train rows, or a feature has no targets.
         """
-        started = time.perf_counter()
+        started = time_mod.perf_counter()
         index_hash, windows_hash = _require_train_rows(windows)
         values, m_native = _check_windows(windows, scaler)
         buckets = _empty_buckets(windows.feature_count())
@@ -323,7 +344,7 @@ class GbmImputer:
         self._models = models
         self._scaler = scaler
         self._rows_per_feature = counts
-        self._fit_seconds = float(time.perf_counter() - started)
+        self._fit_seconds = float(time_mod.perf_counter() - started)
         self._index_hash = index_hash
         self._windows_hash = windows_hash
         self._config = _config_dict(cfg)
@@ -353,15 +374,15 @@ class GbmImputer:
         ValueError
             If the rank is not 3 or ``F`` does not match the fitted models.
         """
-        self._require_fitted()
+        models, scaler = self._require_fitted()
         values, mask = _as_batch(x_obs, m_eval)
-        if int(values.shape[FEATURE_AXIS]) != len(self._models):
+        n_models = len(models)
+        if int(values.shape[FEATURE_AXIS]) != n_models:
             raise ValueError(
                 "feature count must match the fitted models; "
-                f"got {int(values.shape[FEATURE_AXIS])}, "
-                f"models={len(self._models)}"
+                f"got {int(values.shape[FEATURE_AXIS])}, models={n_models}"
             )
-        return _fill_hidden(self._models, self._scaler, values, mask)
+        return _fill_hidden(models, scaler, values, mask)
 
     def save(self, directory: Path, overwrite: bool = False) -> Path:
         """Write ``fit_meta.json``, the scaler, and one model per feature.
@@ -385,7 +406,7 @@ class GbmImputer:
         ValueError
             If ``fit_meta.json`` already exists and ``overwrite`` is false.
         """
-        self._require_fitted()
+        models, scaler = self._require_fitted()
         out_dir = Path(directory)
         out_dir.mkdir(parents=True, exist_ok=True)
         meta_path = out_dir / _META_NAME
@@ -393,8 +414,8 @@ class GbmImputer:
             raise ValueError(
                 "gbm artifact already exists; pass overwrite=True"
             )
-        _dump_models(self._models, out_dir)
-        self._scaler.save(out_dir / _SCALER_NAME)
+        _dump_models(models, out_dir)
+        scaler.save(out_dir / _SCALER_NAME)
         meta = {
             "sklearn_version": _sklearn_version(),
             "config": self._config,
@@ -407,6 +428,7 @@ class GbmImputer:
             json.dumps(meta, indent=2, sort_keys=True) + "\n",
             encoding="utf-8",
         )
+        self._fit_meta_path = meta_path
         return out_dir
 
     @classmethod
@@ -442,12 +464,47 @@ class GbmImputer:
         imputer._index_hash = str(meta[_INDEX_HASH])
         imputer._windows_hash = str(meta[_WINDOWS_HASH])
         imputer._config = dict(meta["config"])
+        imputer._fit_meta_path = out_dir / _META_NAME
         return imputer
 
-    def _require_fitted(self) -> None:
-        """Raise if ``fit`` or ``load`` has not been called."""
-        if not self.is_fitted():
+    def fit_meta_path(self) -> Path:
+        """Return the ``fit_meta.json`` from ``save`` or ``load``.
+
+        Returns
+        -------
+        pathlib.Path
+            The meta file this imputer was written to or read from.
+
+        Raises
+        ------
+        RuntimeError
+            If neither ``save`` nor ``load`` has recorded a path.
+        """
+        path = self._fit_meta_path
+        if path is None:
+            raise RuntimeError("GbmImputer has no fit_meta.json path")
+        return Path(path)
+
+    def _require_fitted(self) -> tuple[list, FeatureScaler]:
+        """Return the fitted models and scaler.
+
+        Returns
+        -------
+        models : list
+            One regressor per feature.
+        scaler : FeatureScaler
+            Scaler stored by ``fit`` or ``load``.
+
+        Raises
+        ------
+        RuntimeError
+            If ``fit`` or ``load`` has not been called.
+        """
+        models = self._models
+        scaler = self._scaler
+        if models is None or scaler is None:
             raise RuntimeError("GbmImputer must be fit or loaded first")
+        return models, scaler
 
 
 def _as_batch(
@@ -592,9 +649,11 @@ def _channel_blocks(
         mean, observed value.
     """
     observed = _observed(mask)
-    means = np.zeros(int(norm.shape[FEATURE_AXIS]), dtype=np.float32)
-    linear = np.asarray(LinearImputer(means).impute(norm, mask), dtype=np.float32)
-    locf = np.asarray(LocfImputer(means).impute(norm, mask), dtype=np.float32)
+    means = jnp.zeros(int(norm.shape[FEATURE_AXIS]), dtype=jnp.float32)
+    norm_j = jnp.asarray(norm)
+    mask_j = jnp.asarray(mask)
+    linear = np.asarray(LinearImputer(means).impute(norm_j, mask_j), dtype=np.float32)
+    locf = np.asarray(LocfImputer(means).impute(norm_j, mask_j), dtype=np.float32)
     nocb, dist_prev, dist_next = _nocb_and_distances(norm, observed)
     return (
         linear,
@@ -967,8 +1026,11 @@ def _accumulate(
     m_eval, m_art = _draw_eval_mask(values, m_native, family, seed)
     design = context_design(values, m_eval, scaler)
     labels = np.asarray(scaler.transform(values, m_native), dtype=np.float32)
-    target = _observed(np.asarray(artificial_target_mask(m_native, m_art)))
-    _append_targets(buckets, design, labels, target, int(cap), rng)
+    target = _observed(np.asarray(artificial_target_mask(
+        jnp.asarray(m_native),
+        jnp.asarray(m_art),
+    )))
+    _append_targets(buckets, design, labels, target, (int(cap), rng))
 
 
 def _append_targets(
@@ -976,8 +1038,7 @@ def _append_targets(
         design: np.ndarray,
         labels: np.ndarray,
         target: np.ndarray,
-        cap: int,
-        rng: np.random.Generator,
+        subsample: tuple,
 ) -> None:
     """Subsample target cells and append their design rows.
 
@@ -991,11 +1052,10 @@ def _append_targets(
         Normalized truth ``(B, T, F)``.
     target : numpy.ndarray
         Boolean target mask.
-    cap : int
-        Maximum rows kept for this family and feature.
-    rng : numpy.random.Generator
-        Shared subsample generator.
+    subsample : tuple
+        ``(cap, rng)``. ``cap`` is the row limit for this family.
     """
+    cap, rng = subsample
     n_features = int(labels.shape[FEATURE_AXIS])
     for feature in range(n_features):
         cells = np.argwhere(target[:, :, feature])
@@ -1033,7 +1093,9 @@ def _train(buckets: list, cfg: GbmFitConfig) -> tuple[list, list[int]]:
     ValueError
         If a feature has no rows.
     """
-    from sklearn.ensemble import HistGradientBoostingRegressor
+    from sklearn.ensemble import (  # type: ignore  # pylint: disable=import-error
+        HistGradientBoostingRegressor,
+    )
 
     kwargs = cfg.regressor_kwargs()
     models = []
@@ -1043,7 +1105,8 @@ def _train(buckets: list, cfg: GbmFitConfig) -> tuple[list, list[int]]:
             raise ValueError(f"feature {feature} has no target cells")
         features = np.concatenate(xs, axis=0)
         target = np.concatenate(ys, axis=0)
-        # shortcut: early_stopping stays "auto" (10% holdout above 10k rows), same as the reference; set False when a full-data fit is required.
+        # shortcut: early_stopping stays "auto" (10% holdout above 10k
+        # rows), same as the reference; set False for a full-data fit.
         model = HistGradientBoostingRegressor(**kwargs)
         model.fit(features, target)
         models.append(model)
@@ -1150,7 +1213,7 @@ def _dump_models(models: list, directory: Path) -> None:
     directory : pathlib.Path
         Existing directory.
     """
-    import joblib
+    import joblib  # type: ignore  # pylint: disable=import-error
 
     for feature, model in enumerate(models):
         joblib.dump(model, directory / f"model_{feature}.joblib")
@@ -1176,8 +1239,10 @@ def _load_models(directory: Path, n_features: int) -> list:
     ValueError
         If a file is not a ``HistGradientBoostingRegressor``.
     """
-    import joblib
-    from sklearn.ensemble import HistGradientBoostingRegressor
+    import joblib  # type: ignore  # pylint: disable=import-error
+    from sklearn.ensemble import (  # type: ignore  # pylint: disable=import-error
+        HistGradientBoostingRegressor,
+    )
 
     models = []
     for feature in range(n_features):
@@ -1198,7 +1263,7 @@ def _sklearn_version() -> str:
     str
         ``sklearn.__version__``.
     """
-    import sklearn
+    import sklearn  # type: ignore  # pylint: disable=import-error
 
     return str(sklearn.__version__)
 

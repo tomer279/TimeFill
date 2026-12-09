@@ -1,5 +1,4 @@
-# Milestone 9 thin bench (WP0). Smoke only: one seed pair, 64 windows, K=8.
-# Do not pass this file to scripts/run_m3_benchmark.py until WP3.
+# Milestone 9 thin bench. Smoke only: one seed pair, 64 windows, K=8.
 # The loader applies smoke.max_windows even without --smoke.
 real_config: configs/real_m7_5.yaml
 

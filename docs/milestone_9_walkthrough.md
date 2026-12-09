@@ -296,6 +296,8 @@ the §1.1 three-seed mean is 26.68. Linear on this same mask is 32.46
   observed cells equal the observation; fit refuses train or test windows.
 - **Done when:** both wrapped methods run on `bench_m9_thin.yaml`.
 
+WP2 close: `save` records the resid config and the point-imputer class; a GBM bank also stores the sha256 of `gbm/fit_meta.json`, and `load` rejects a different imputer. `save(directory, overwrite=False)`. `py -3 scripts/m9_residual_smoke.py` fit both banks on all val windows and scored the first 64 val windows (`smoke.split`), mask seed 0, `k_samples` 50. MCAR 10%: linear_resid MAE 24.47, CRPS 19.23, coverage_90 0.893; gbm_resid MAE 21.23, CRPS 16.66, coverage_90 0.881. That slice overlaps the fit split. `--split test --overwrite` scores the first 64 test windows without refitting on them: MCAR 10% coverage_90 is 0.895 (linear_resid) and 0.877 (gbm_resid); CRPS is 18.29 and 14.87 against the reference 26.14 and 20.91. Sixty-four windows and one mask seed are not that table. WP3 loads the saved GBM before wrapping; an unsaved GBM has no `fit_meta` path.
+
 ### WP3 — M9 benchmark run on the M7.5 grid (E1, E2, E3)
 
 - Extend the benchmark runner so `methods:` accepts the new names. Fit
@@ -320,6 +322,26 @@ the §1.1 three-seed mean is 26.68. Linear on this same mask is 32.46
   pair within float tolerance. A mismatch blocks WP7.
 - **Done when:** every method has a row on every protocol, and the
   consistency check passes.
+
+WP3 budget: baselines keep all 9 seed pairs. TimeFill keeps mask seeds
+0, 1, and 2 at sample seed 1. Each baseline mask is repeated three times,
+so the summary sample standard deviation is about `sqrt(3/4)` of the
+three-mask standard deviation. `aggregate_seed_metric_rows` is unchanged.
+The numeric consistency check runs only on the uncapped claim grid
+(`K = 50`, 100 steps, full test windows), after each protocol and again
+at the end. `consistency.json` then records `n_matched` (15 on this
+grid: 3 TimeFill pairs × 5 protocols). Every run, including thin, checks
+that each method has its seed-pair rows on each protocol. A non-claim
+run writes `{"ok": false, "skipped": true, "n_matched": ...}` so an old
+`ok: true` cannot linger. A sample that does not fit in float16 stays
+float32 in that prediction array.
+`--smoke` refuses `artifacts/m9/bench`. The thin file's 64 windows and
+`K = 8` cannot match `artifacts/m7_5/bench_grid/`. TimeFill's stored
+point and its normalized MAE are the median of the float32 samples.
+Metric tables are rewritten after each seed pair. Fit time goes to
+`fit_times.json` and is not an impute-time column.
+
+WP3 close: `py -3 scripts/run_m3_benchmark.py --config configs/bench_m9.yaml` exited 0 in 11 h 35 min. The three baselines were loaded from saved fits, not refit. `consistency.json` is `ok: true` with `n_matched` 15. All 15 TimeFill sample-seed-1 rows match `artifacts/m7_5/bench_grid/metrics_by_rate.csv`; the largest gap on MAE, RMSE, CRPS, both coverages, and `n_target_cells` is 1.9e-6. LOCF and linear at sample seed 1 match that file exactly. Every method has a row on every protocol, and `metrics_summary.csv` has `n_seeds` 9 for each baseline and 3 for TimeFill. `preds/` has 45 files. GBM MAE is 26.77 / 30.50 / 36.10 against the §1.1 means 26.68 / 30.11 / 35.75, inside the ~1 MAE band. Block 8 is 50.10 against 47.22, and linear on the same masks is 66.54 against 63.38 (ratios 0.753 and 0.745). Normalized block-8 GBM MAE is 0.2088 against the §1.1 figure 0.208, so the original-unit gap is the CO scale and the different block-mask draws already noted for linear in E4, not a GBM port error. `preds/mcar50_m2_s1.npz` stores `timefill_samples` as float32 because one CO draw is 120,341 at window 391, where the truth is about 4,700. It is the only value in that array past the float16 range. MAE uses the median, so the point metrics ignore it. WP4 should cast sample arrays to float32 when loading.
 
 ### WP4 — Paired statistics, per-feature and normalized headline (E5, E6)
 

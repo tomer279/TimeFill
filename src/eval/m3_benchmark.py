@@ -469,8 +469,11 @@ class M3BenchmarkRunner:
                 key=jax.random.PRNGKey(self.grid.seeds.mask),
             )
         )
+        self._protocol_masks = masks
         scored = self._original_unit_context(masks)
-        timefill = self._timefill(masks)
+        timefill = None
+        if self.grid.includes("timefill"):
+            timefill = self._timefill(masks)
         metric_mask = masks.metric_mask()
         n_targets = masks.n_target_cells()
         packs = self._method_packs(scored, timefill, metric_mask)
@@ -488,11 +491,13 @@ class M3BenchmarkRunner:
             for name in self.grid.methods
         ]
         feature_rows = self._per_feature_rows(protocol, packs)
-        view = ComparisonView(
-            bands=timefill.as_plot_data(scored, metric_mask),
-            baselines=scored.baselines,
-            spec=PanelSpec(title=panel_title(protocol)),
-        )
+        view = None
+        if timefill is not None:
+            view = ComparisonView(
+                bands=timefill.as_plot_data(scored, metric_mask),
+                baselines=scored.baselines,
+                spec=PanelSpec(title=panel_title(protocol)),
+            )
         return rows, view, feature_rows
 
     def _original_unit_context(
@@ -538,13 +543,12 @@ class M3BenchmarkRunner:
     def _method_packs(
             self,
             scored: ScoredContext,
-            timefill: TimeFillResult,
+            timefill: TimeFillResult | None,
             metric_mask: jnp.ndarray,
     ) -> dict[str, MethodScoreInput]:
         """Build score inputs for TimeFill and point baselines."""
         truth = scored.truth()
-        return {
-            "timefill": timefill.score_input(truth, metric_mask),
+        packs = {
             "locf": MethodScoreInput(
                 truth=truth,
                 mean=scored.baselines.locf,
@@ -558,12 +562,54 @@ class M3BenchmarkRunner:
                 metric_mask=metric_mask,
             ),
         }
+        if timefill is not None:
+            packs["timefill"] = timefill.score_input(truth, metric_mask)
+        packs.update(self._extra_packs(scored, metric_mask))
+        return packs
+
+    def _extra_packs(
+            self,
+            scored: ScoredContext,
+            metric_mask: jnp.ndarray,
+    ) -> dict[str, MethodScoreInput]:
+        """Extra score packs. The M9 session fills the new methods.
+
+        Parameters
+        ----------
+        scored : ScoredContext
+            Original-unit truth and context.
+        metric_mask : jax.Array
+            Observation-style mask, 0 on scored cells.
+
+        Returns
+        -------
+        dict
+            Empty on the legacy runner.
+        """
+        del scored, metric_mask
+        return {}
+
+    def _mae_estimate(self, method: str) -> str:
+        """Return the grid point estimate for every method.
+
+        Parameters
+        ----------
+        method : str
+            Method name. The M9 session overrides this.
+
+        Returns
+        -------
+        str
+            ``grid.point_estimate``.
+        """
+        del method
+        return str(self.grid.point_estimate)
 
     def _method_packs_norm(
             self,
             masks: ProtocolMaskBundle,
             scored: ScoredContext,
-            timefill: TimeFillResult,
+            timefill: TimeFillResult | None,
             metric_mask: jnp.ndarray,
     ) -> dict[str, MethodScoreInput]:
         """Build normalized-unit score packs (baselines via scaler.transform)."""
@@ -572,13 +618,7 @@ class M3BenchmarkRunner:
         m_native = masks.m_native
         locf_n = scaler.transform(scored.baselines.locf, m_native)
         linear_n = scaler.transform(scored.baselines.linear, m_native)
-        return {
-            "timefill": MethodScoreInput(
-                truth=truth_n,
-                mean=timefill.mean_n,
-                samples=timefill.samples_n,
-                metric_mask=metric_mask,
-            ),
+        packs = {
             "locf": MethodScoreInput(
                 truth=truth_n,
                 mean=locf_n,
@@ -592,6 +632,40 @@ class M3BenchmarkRunner:
                 metric_mask=metric_mask,
             ),
         }
+        if timefill is not None:
+            packs["timefill"] = MethodScoreInput(
+                truth=truth_n,
+                mean=timefill.mean_n,
+                samples=timefill.samples_n,
+                metric_mask=metric_mask,
+            )
+        packs.update(self._extra_packs_norm(masks, scored, metric_mask))
+        return packs
+
+    def _extra_packs_norm(
+            self,
+            masks: ProtocolMaskBundle,
+            scored: ScoredContext,
+            metric_mask: jnp.ndarray,
+    ) -> dict[str, MethodScoreInput]:
+        """Normalized extra packs. The M9 session fills the new methods.
+
+        Parameters
+        ----------
+        masks : ProtocolMaskBundle
+            Masks for this protocol.
+        scored : ScoredContext
+            Original-unit context.
+        metric_mask : jax.Array
+            Observation-style mask, 0 on scored cells.
+
+        Returns
+        -------
+        dict
+            Empty on the legacy runner.
+        """
+        del masks, scored, metric_mask
+        return {}
 
     def _per_feature_rows(
             self,
@@ -607,7 +681,7 @@ class M3BenchmarkRunner:
             tensors = pack.as_eval_tensors()
             per_mae = masked_mae_per_feature(
                 tensors,
-                point_estimate=str(self.grid.point_estimate),
+                point_estimate=self._mae_estimate(method),
             )
             per_rmse = masked_rmse_per_feature(tensors)
             per_crps = empirical_crps_per_feature(tensors)

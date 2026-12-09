@@ -292,15 +292,21 @@ def test_bench_yaml_pins_real_config_unless_overridden() -> None:
 
 
 def test_smoke_refuses_cited_claim_dirs() -> None:
-    """``--smoke`` cannot write the M3 or M7.5 claim folders."""
+    """``--smoke`` cannot write the M3, M7.5, or M9 claim folders."""
     bench = _bench_module()
-    for relative in ("artifacts/m3", "artifacts/m7_5/bench_grid"):
+    for relative in (
+            "artifacts/m3",
+            "artifacts/m7_5/bench_grid",
+            "artifacts/m9/bench",
+    ):
         cited = REPO_ROOT / relative
         with pytest.raises(ValueError, match="smoke"):
             bench.refuse_smoke_cited_dir(cited, REPO_ROOT, True)
         bench.refuse_smoke_cited_dir(cited, REPO_ROOT, False)
     other = REPO_ROOT / "artifacts" / "m7_5" / "bench"
     bench.refuse_smoke_cited_dir(other, REPO_ROOT, True)
+    thin = REPO_ROOT / "artifacts" / "m9" / "bench_thin"
+    bench.refuse_smoke_cited_dir(thin, REPO_ROOT, True)
 
 
 def test_refuse_nonempty_artifact_dir(tmp_path: Path) -> None:

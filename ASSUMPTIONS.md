@@ -1125,7 +1125,7 @@ the sampler, or the M3 / M7.5 / M8 claim tables. Write under `artifacts/m9/`.
 
 | Key | Value in `bench_m9.yaml` | Default | Why |
 |---|---|---|---|
-| `methods` | `timefill`, `locf`, `linear`, `linear_resid`, `gbm`, `gbm_resid` | No silent default. The M3 loader reads this key and raises if it is absent. Legacy files list `timefill`, `locf`, `linear`. | Opt-in names. `gbm` / `linear_resid` are not implemented until WP1–WP3. |
+| `methods` | `timefill`, `locf`, `linear`, `linear_resid`, `gbm`, `gbm_resid` | No silent default. The M3 loader reads this key and raises if it is absent. Legacy files list `timefill`, `locf`, `linear`. | Opt-in names. `gbm` is `K = 1`. `linear_resid` and `gbm_resid` stay ensembles. |
 | `artifact_dir` | `artifacts/m9/bench` | No silent default. The loader reads this key. | Not a frozen claim directory. The claim file must keep `smoke.max_windows` null, because the loader applies that key even without `--smoke`. |
 | `real_config` | `configs/real_m7_5.yaml` | If the key is absent, `run_m3_benchmark.py` uses `configs/real_m2.yaml`. M9 `validate()` rejects that. | Pin the M7.5 train config. |
 | `baselines.edge_policy` | `train_feature_mean` | Ignored by the M3 loader when the block is absent. | Same edge rule as M3. |

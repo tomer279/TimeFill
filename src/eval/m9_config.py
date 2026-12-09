@@ -85,8 +85,8 @@ _REPORT = {
 class BenchM9Config:
     """Parsed ``bench_m9`` YAML.
 
-    The M3 runner does not read this type. Unknown methods stay names
-    until WP3.
+    ``run_m3_benchmark.py`` validates this type when ``methods`` is not
+    only timefill, locf, and linear.
 
     Public methods
     --------------

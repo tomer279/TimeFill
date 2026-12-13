@@ -778,12 +778,43 @@ def _pypots_point_model(name: str):
     return LOCF()
 
 
+def _saved_csdi(model) -> Path | None:
+    """Return a finished CSDI checkpoint beside this run, if one exists.
+
+    PyPOTS puts each fit in a new timestamped directory. A sibling
+    ``CSDI.pypots`` is the train that already finished. Loading it skips
+    another 100 epochs.
+
+    Parameters
+    ----------
+    model : object
+        Constructed imputer. ``saving_path`` is this run's directory.
+
+    Returns
+    -------
+    pathlib.Path or None
+        Newest checkpoint, or None when this model has no saved CSDI file.
+    """
+    saving = getattr(model, "saving_path", None)
+    if not saving:
+        return None
+    found = [
+        path
+        for path in Path(saving).parent.glob("*/CSDI.pypots")
+        if path.is_file()
+    ]
+    if not found:
+        return None
+    return max(found, key=lambda path: path.stat().st_mtime)
+
+
 def _fit_predict(model, arrays, k_samples, seed):
     """Fit on masked train ``X`` with a val set, then predict test ``X``.
 
     Train ``X`` has no ``X_ori``. The val set has both, so the installed
     checkpoint rule can score the protocol's held-out cells. Those cells
-    are not in the training input.
+    are not in the training input. An existing ``CSDI.pypots`` is loaded
+    instead of calling ``fit``.
 
     Parameters
     ----------
@@ -807,13 +838,18 @@ def _fit_predict(model, arrays, k_samples, seed):
 
     np.random.seed(seed)
     torch.manual_seed(seed)
-    model.fit(
-        {"X": np.asarray(arrays["train_x"], dtype=np.float32)},
-        val_set={
-            "X": np.asarray(arrays["val_x"], dtype=np.float32),
-            "X_ori": np.asarray(arrays["val_ori"], dtype=np.float32),
-        },
-    )
+    saved = _saved_csdi(model)
+    if saved is None:
+        model.fit(
+            {"X": np.asarray(arrays["train_x"], dtype=np.float32)},
+            val_set={
+                "X": np.asarray(arrays["val_x"], dtype=np.float32),
+                "X_ori": np.asarray(arrays["val_ori"], dtype=np.float32),
+            },
+        )
+    else:
+        print(f"loading {saved} and skipping fit")
+        model.load(str(saved))
     predict_kwargs = {}
     parameters = inspect.signature(model.predict).parameters
     if "n_sampling_times" in parameters:

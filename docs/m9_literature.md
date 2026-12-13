@@ -1,10 +1,8 @@
 # M9 literature protocol (BeijingAir)
 
-This file records the protocol and the reference column. It does not
-claim that TimeFill beats CSDI, BRITS, or SAITS. Our measured numbers
-are whatever `scripts/run_m9_literature.py` writes to
-`docs/m9_literature_results.csv`. Until that command has been run, there
-is no measured table.
+This file records the protocol, the measured table, and the published
+reference. It does not claim that TimeFill beats CSDI, BRITS, SAITS,
+or linear interpolation.
 
 ## Protocol
 
@@ -58,6 +56,37 @@ embeddings 128 / 16 / 128) plus the PyPOTS constructor defaults
 `epochs=100`. BRITS uses `rnn_hidden_size=64`. These are not the
 TSI-Bench hyperparameter search. The run note records the parameter
 count next to the published counts below.
+
+## Measured table
+
+Test set, 95,418 scored cells, one mask file. SAITS and BRITS are the
+mean over seeds 0, 1, and 2. The ± value is the sample standard
+deviation of MAE. CSDI and TimeFill are one seed, and their point
+metrics are the mean of 50 samples.
+
+| Method | MAE | MSE | MRE | CRPS | coverage_90 | Paper MAE / MSE / MRE |
+| --- | --- | --- | --- | --- | --- | --- |
+| lerp | 0.114 | 0.146 | 0.151 | | | 0.112 / 0.114 / 0.149 |
+| locf_pypots | 0.191 | 0.286 | 0.254 | | | 0.188 / 0.243 / 0.250 |
+| csdi | 0.102 | 0.376 | 0.136 | 0.068 | 0.830 | 0.102 / 0.507 / 0.135 |
+| brits | 0.124 ± 0.001 | 0.102 | 0.165 | | | 0.127 / 0.101 / 0.169 |
+| saits | 0.146 ± 0.001 | 0.136 | 0.194 | | | 0.155 / 0.124 / 0.206 |
+| timefill | 0.154 | 0.119 | 0.204 | 0.116 | 0.766 | |
+| linear | 0.170 | 0.232 | 0.227 | | | edge fill, not the paper row |
+| locf | 0.191 | 0.286 | 0.254 | | | edge fill, not the paper row |
+
+On this benchmark TimeFill is behind CSDI on MAE, CRPS, and coverage,
+and behind PyPOTS linear on MAE. No win is claimed.
+
+- TimeFill and CSDI each have one seed. Their point metrics are the
+  mean of 50 samples, not the paper's single draw.
+- TimeFill's width was raised from 64 to 256. The width-64 result
+  (MAE 1.373) stays on record and is not this row. Same network design
+  and trainer.
+- TimeFill trains with its own random masks on the same visible train
+  cells PyPOTS sees. Scoring uses the protocol masks.
+- CSDI, SAITS, and BRITS widths are the CSDI paper appendix and the
+  PyPOTS quick-start, not the TSI-Bench search.
 
 ## Reference column
 

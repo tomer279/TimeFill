@@ -439,8 +439,29 @@ comparison is direct rather than a ratio to linear.
   stay the dataset's own missingness. The trainer still draws its mixed
   masks on top of that. Scoring uses the protocol indicating mask, saved
   before the train alignment.
+- Width 64 cannot represent 132 features: the output convolution maps
+  64 channels to 132 values. That run's validation loss stalled near
+  0.42, and its scored MAE is 1.373. That row stays out of
+  `docs/m9_literature.md`. The width-64 checkpoint stays in
+  `artifacts/m9/literature/timefill`.
+- Deviation from "keep the architecture": same `tcn_v2` and the same
+  trainer, only `hidden_channels` raised from 64 to 256 because 64 is
+  below F = 132. A 5-epoch probe reached validation loss 0.435 while
+  width 64 was at 0.800. The 200-epoch run used that schedule and wrote
+  `artifacts/m9/literature/timefill_w256`. Scored with
+  `--methods timefill --seed 0 --overwrite`: MAE 0.154, MSE 0.119,
+  MRE 0.204, CRPS 0.116, coverage_90 0.766. No win is claimed.
 - BRITS reference MAE is 0.127 (0.001). In Table 2, 0.142 (0.001) is
   Transformer.
+
+WP5 close: BeijingAir, 10% point missing, one harness. `lerp` MAE 0.114
+against published 0.112, and CSDI MAE 0.102 against 0.102. TimeFill at
+`hidden_channels` 256 has MAE 0.154, CRPS 0.116, and coverage_90 0.766,
+behind CSDI on MAE, CRPS, and coverage, and behind PyPOTS linear on MAE.
+The width change is a deviation from keeping the architecture; the
+width-64 MAE 1.373 stays on record. CSDI and TimeFill are one seed and
+the mean of K=50. SAITS is 0.146 ± 0.001 and BRITS is 0.124 ± 0.001
+over 3 seeds. No win is claimed. The table is `docs/m9_literature.md`.
 
 ### WP6 — Cost and quality trade-off (E8)
 

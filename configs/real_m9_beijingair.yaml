@@ -169,7 +169,8 @@ sde:
 
 model:
   arch: tcn_v2
-  hidden_channels: 64
+  # 64 is below F=132. Same tcn_v2 trainer; only the width changes.
+  hidden_channels: 256
   dilations: [1, 2, 4, 8, 16, 32]
   kernel_size: 3
   time_embed_dim: 64
@@ -206,7 +207,7 @@ train:
     mask_seed: 0
     sample_seed: 1
     protocols: [mcar_0.3, block_8]
-  artifact_dir: artifacts/m9/literature/timefill
+  artifact_dir: artifacts/m9/literature/timefill_w256
   # Unused while select_by=val_impute_* (PNG hook skipped; see ASSUMPTIONS WP4).
   snapshot_k_samples: 4
   snapshot_solver_steps: 20

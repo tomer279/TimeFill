@@ -30,6 +30,8 @@ test_unscored_nan_is_ignored
     A NaN outside the score mask does not change MAE, and a scored NaN raises.
 test_train_protocol_cells_are_stored_as_missing
     Train held-out cells become the sentinel; the test cell stays the truth.
+test_existing_csdi_checkpoint_skips_fit
+    A sibling ``CSDI.pypots`` is loaded, and ``fit`` is not called.
 """
 
 from __future__ import annotations
@@ -573,3 +575,49 @@ def test_train_protocol_cells_are_stored_as_missing() -> None:
     test_held = (aligned.test_idx, _TIME_HELD, _FEAT_HELD)
     assert np.all(aligned.values[test_held] == _HELD_OUT_VALUE)
     assert np.all(aligned.native_masks[test_held] == _MASK_OBSERVED)
+
+
+def test_existing_csdi_checkpoint_skips_fit(tmp_path) -> None:
+    """A sibling ``CSDI.pypots`` is loaded, and ``fit`` is not called."""
+    from scripts.run_m9_literature import _fit_predict
+
+    class _Model:
+        """Stand-in imputer with the two calls ``_fit_predict`` makes."""
+
+        def __init__(self, saving_path):
+            self.saving_path = saving_path
+            self.loaded = ""
+            self.fitted = False
+
+        def load(self, path):
+            """Record the checkpoint path."""
+            self.loaded = path
+
+        def fit(self, train_set, val_set):
+            """Record that training was asked for."""
+            del train_set, val_set
+            self.fitted = True
+
+        def predict(self, test_set):
+            """Return one rank-3 imputation."""
+            del test_set
+            return {"imputation": np.zeros((_N_VAL, _N_FEATURES, _N_FEATURES))}
+
+    saved_dir = tmp_path / "20261209_T121259"
+    saved_dir.mkdir()
+    checkpoint = saved_dir / "CSDI.pypots"
+    checkpoint.write_bytes(b"weights")
+    arrays = {
+        "train_x": np.zeros((_N_VAL, _N_FEATURES, _N_FEATURES)),
+        "val_x": np.zeros((_N_VAL, _N_FEATURES, _N_FEATURES)),
+        "val_ori": np.zeros((_N_VAL, _N_FEATURES, _N_FEATURES)),
+        "test_x": np.zeros((_N_VAL, _N_FEATURES, _N_FEATURES)),
+    }
+    model = _Model(str(tmp_path / "newrun"))
+    _fit_predict(model, arrays, 1, 0)
+    assert model.loaded == str(checkpoint)
+    assert model.fitted is False
+    bare = _Model(str(tmp_path / "empty" / "newrun"))
+    _fit_predict(bare, arrays, 1, 0)
+    assert bare.fitted is True
+    assert bare.loaded == ""

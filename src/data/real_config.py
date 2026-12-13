@@ -736,6 +736,11 @@ class RealM2Config:
                 "model.n_features must match data.n_features, "
                 f"got {self.model.n_features} vs {self.data.n_features}"
             )
+        if self.model.hidden_channels < self.model.n_features:
+            raise ValueError(
+                "hidden_channels must be at least n_features, "
+                f"got {self.model.hidden_channels} < {self.model.n_features}"
+            )
         if self.train.protocol.mask_mode not in _ALLOWED_MASK_MODES:
             raise ValueError(
                 f"unsupported mask_mode={self.train.protocol.mask_mode!r}"

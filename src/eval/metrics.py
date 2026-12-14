@@ -21,6 +21,8 @@ masked_rmse_per_feature
     Per-feature masked RMSE shaped ``(F,)``.
 empirical_crps
     Ensemble CRPS averaged over masked cells.
+empirical_crps_fair
+    That CRPS with the spread taken over distinct draws only.
 empirical_crps_per_feature
     Per-feature empirical CRPS shaped ``(F,)``.
 interval_coverage
@@ -50,6 +52,7 @@ from src.data.schema import (
 _SAMPLE_AXIS = 1
 _MASK_COMPARE_TOL = 0.5
 _TWO = 2.0
+_MIN_FAIR_DRAWS = 2
 _LEVEL_50 = 0.5
 _LEVEL_90 = 0.9
 _COVERAGE_LEVELS = (_LEVEL_50, _LEVEL_90)
@@ -411,6 +414,35 @@ def empirical_crps(tensors: EvalTensors) -> jnp.ndarray:
     )
 
 
+def empirical_crps_fair(tensors: EvalTensors) -> jnp.ndarray:
+    """Ensemble CRPS with the spread averaged over distinct draws.
+
+    ``empirical_crps`` includes the zero pairs of a draw with itself.
+    This multiplies the spread by ``K / (K - 1)``. A fixed quantile grid
+    such as ``gbm_resid`` is already scored by ``empirical_crps``.
+
+    Parameters
+    ----------
+    tensors : EvalTensors
+        Must include ``truth``, ``samples``, and ``mask``. ``K`` is at
+        least 2.
+
+    Returns
+    -------
+    jax.Array
+        Scalar CRPS over masked entries.
+
+    Raises
+    ------
+    ValueError
+        When ``K`` is below 2.
+    """
+    return _weighted_mean(
+        _cell_crps_fair(tensors),
+        tensors.missing_weights(),
+    )
+
+
 def empirical_crps_per_feature(tensors: EvalTensors) -> jnp.ndarray:
     """Per-feature empirical ensemble CRPS on missing cells.
 
@@ -540,6 +572,24 @@ def _cell_crps(tensors: EvalTensors) -> jnp.ndarray:
     )
     spread = _sorted_pairwise_mean(tensors.samples) / _TWO
     return abs_err - spread
+
+
+def _cell_crps_fair(tensors: EvalTensors) -> jnp.ndarray:
+    """Return per-cell CRPS whose spread skips the zero self-pairs."""
+    tensors.validate_shapes()
+    n_draws = int(tensors.samples.shape[_SAMPLE_AXIS])
+    if n_draws < _MIN_FAIR_DRAWS:
+        raise ValueError(
+            f"fair CRPS needs at least {_MIN_FAIR_DRAWS} draws"
+        )
+    truth_exp = jnp.expand_dims(tensors.truth, axis=_SAMPLE_AXIS)
+    abs_err = jnp.mean(
+        jnp.abs(tensors.samples - truth_exp),
+        axis=_SAMPLE_AXIS,
+    )
+    spread = _sorted_pairwise_mean(tensors.samples) / _TWO
+    scale = jnp.float32(n_draws) / jnp.float32(n_draws - 1)
+    return abs_err - spread * scale
 
 
 def _sorted_pairwise_mean(samples: jnp.ndarray) -> jnp.ndarray:

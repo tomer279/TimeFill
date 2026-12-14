@@ -478,6 +478,25 @@ over 3 seeds. No win is claimed. The table is `docs/m9_literature.md`.
   on CRPS (if any) is named in the walkthrough. That is the honest latency
   story for M8 and for the app defaults (`K = 8`, 20 steps).
 
+WP6 close: `py -3 scripts/m9_cost_curve.py --config configs/bench_m9.yaml --overwrite`
+on an AMD Ryzen 9 8945HS (CPU only, JAX CPU backend) ran 3 h 22 min.
+TimeFill at K=50, 100 steps took 2319 s on MCAR 30% and 2265 s on block 8
+(M8: 2985 s and 2938 s, a different session, same clock). The cheapest
+TimeFill setting that beats `gbm_resid` on CRPS on both protocols is K=8,
+20 steps, the app default: MCAR 22.45 vs 23.06, block 8 32.11 vs 37.82, at
+0.065-0.070 s per window. That uses CRPS with the spread averaged over
+K(K-1) pairs, which removes the small-K penalty for random draws.
+`gbm_resid`'s 50 fixed quantiles are already scored exactly, so its score
+is unchanged (`artifacts/m9/cost/fair_crps.csv`, from
+`py -3 scripts/m9_fair_crps.py --config configs/bench_m9.yaml`, about 16 min).
+With the score used in
+the M9 tables, K=8, 20 steps loses on MCAR (26.81), and the cheapest
+setting that wins on both is K=8, 50 steps (22.21, 0.169 s per window).
+This is one seed pair on the M7.5 checkpoint, not a WP4 paired interval.
+The demo's M2 model was not timed. A calibrated 8-sample 90% interval
+covers about 0.70 of outcomes, so the K=8 coverage_90 of about 0.81 is not
+under-coverage.
+
 ### WP7 — Claims and docs
 
 - `docs/m9_results.md` in the style of `docs/m7_5_results.md`, with a claim

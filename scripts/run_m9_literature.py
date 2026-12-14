@@ -834,12 +834,16 @@ def _fit_predict(model, arrays, k_samples, seed):
     """
     import inspect
 
-    import torch
-
     np.random.seed(seed)
-    torch.manual_seed(seed)
     saved = _saved_csdi(model)
     if saved is None:
+        # Loading a checkpoint does not need torch. The CI stand-in has none.
+        try:
+            import torch
+        except ModuleNotFoundError:
+            torch = None
+        if torch is not None:
+            torch.manual_seed(seed)
         model.fit(
             {"X": np.asarray(arrays["train_x"], dtype=np.float32)},
             val_set={

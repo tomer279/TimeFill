@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -156,6 +157,16 @@ def test_bench_m7_5_yaml_points_at_m7_5_artifacts_and_seed_lists() -> None:
     assert raw["artifact_dir"] == "artifacts/m7_5/bench_grid"
     assert raw["seeds"]["mask"] == [0, 1, 2]
     assert raw["seeds"]["sample"] == [1, 2, 3]
+
+
+def test_hidden_channels_below_feature_count_raises() -> None:
+    """A width narrower than ``n_features`` is rejected at load."""
+    config = load_real_m2_config(
+        REPO_ROOT / "configs" / "real_m9_beijingair.yaml"
+    )
+    config.model = replace(config.model, hidden_channels=64)
+    with pytest.raises(ValueError, match="hidden_channels"):
+        config.validate()
 
 
 def test_invalid_parameterization_raises(tmp_path: Path) -> None:

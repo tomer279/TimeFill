@@ -416,6 +416,53 @@ comparison is direct rather than a ratio to linear.
 - Compute: GPU strongly recommended (CSDI and TimeFill). This WP can run in
   parallel with WP3–WP4.
 
+**WP5 decisions** (recorded here; the seed line is a deviation from the spec):
+
+- Train and score only the Table 2 cell: point missing, rate 0.1.
+  `subseq` and `block` are documented, not trained.
+- CSDI and TimeFill point metrics are the mean of `K=50` draws.
+- The spec allows one seed only for CSDI and TimeFill, and asks for 3
+  seeds for the other methods when compute allows. SAITS and BRITS are
+  cheap at about 850 train windows, so the results table is keyed by
+  method and seed and those two should be run at seeds 0, 1, and 2.
+  This code does not launch that GPU work. CSDI and TimeFill stay at
+  one seed.
+- CSDI width is the CSDI paper appendix (4 layers, 64 channels, 8 heads,
+  embeddings 128 / 16 / 128) plus the PyPOTS constructor defaults. The
+  TSI-Bench HPO file is not in this repo. The run records the parameter
+  count next to the published 244,833.
+- The check against published 0.112 is PyPOTS `Lerp` and `LOCF`
+  (`lerp`, `locf_pypots`). Repo `linear` and `locf` fill window edges
+  with the train mean, so they are separate rows.
+- TimeFill train windows store the protocol context mask as the native
+  mask, with the sentinel on hidden cells. Val and test native masks
+  stay the dataset's own missingness. The trainer still draws its mixed
+  masks on top of that. Scoring uses the protocol indicating mask, saved
+  before the train alignment.
+- Width 64 cannot represent 132 features: the output convolution maps
+  64 channels to 132 values. That run's validation loss stalled near
+  0.42, and its scored MAE is 1.373. That row stays out of
+  `docs/m9_literature.md`. The width-64 checkpoint stays in
+  `artifacts/m9/literature/timefill`.
+- Deviation from "keep the architecture": same `tcn_v2` and the same
+  trainer, only `hidden_channels` raised from 64 to 256 because 64 is
+  below F = 132. A 5-epoch probe reached validation loss 0.435 while
+  width 64 was at 0.800. The 200-epoch run used that schedule and wrote
+  `artifacts/m9/literature/timefill_w256`. Scored with
+  `--methods timefill --seed 0 --overwrite`: MAE 0.154, MSE 0.119,
+  MRE 0.204, CRPS 0.116, coverage_90 0.766. No win is claimed.
+- BRITS reference MAE is 0.127 (0.001). In Table 2, 0.142 (0.001) is
+  Transformer.
+
+WP5 close: BeijingAir, 10% point missing, one harness. `lerp` MAE 0.114
+against published 0.112, and CSDI MAE 0.102 against 0.102. TimeFill at
+`hidden_channels` 256 has MAE 0.154, CRPS 0.116, and coverage_90 0.766,
+behind CSDI on MAE, CRPS, and coverage, and behind PyPOTS linear on MAE.
+The width change is a deviation from keeping the architecture; the
+width-64 MAE 1.373 stays on record. CSDI and TimeFill are one seed and
+the mean of K=50. SAITS is 0.146 ± 0.001 and BRITS is 0.124 ± 0.001
+over 3 seeds. No win is claimed. The table is `docs/m9_literature.md`.
+
 ### WP6 — Cost and quality trade-off (E8)
 
 - `scripts/m9_cost_curve.py` on the Beijing test split, mask seed 0, sample
@@ -430,6 +477,25 @@ comparison is direct rather than a ratio to linear.
 - **Done when:** the cheapest TimeFill setting that still beats `gbm_resid`
   on CRPS (if any) is named in the walkthrough. That is the honest latency
   story for M8 and for the app defaults (`K = 8`, 20 steps).
+
+WP6 close: `py -3 scripts/m9_cost_curve.py --config configs/bench_m9.yaml --overwrite`
+on an AMD Ryzen 9 8945HS (CPU only, JAX CPU backend) ran 3 h 22 min.
+TimeFill at K=50, 100 steps took 2319 s on MCAR 30% and 2265 s on block 8
+(M8: 2985 s and 2938 s, a different session, same clock). The cheapest
+TimeFill setting that beats `gbm_resid` on CRPS on both protocols is K=8,
+20 steps, the app default: MCAR 22.45 vs 23.06, block 8 32.11 vs 37.82, at
+0.065-0.070 s per window. That uses CRPS with the spread averaged over
+K(K-1) pairs, which removes the small-K penalty for random draws.
+`gbm_resid`'s 50 fixed quantiles are already scored exactly, so its score
+is unchanged (`artifacts/m9/cost/fair_crps.csv`, from
+`py -3 scripts/m9_fair_crps.py --config configs/bench_m9.yaml`, about 16 min).
+With the score used in
+the M9 tables, K=8, 20 steps loses on MCAR (26.81), and the cheapest
+setting that wins on both is K=8, 50 steps (22.21, 0.169 s per window).
+This is one seed pair on the M7.5 checkpoint, not a WP4 paired interval.
+The demo's M2 model was not timed. A calibrated 8-sample 90% interval
+covers about 0.70 of outcomes, so the K=8 coverage_90 of about 0.81 is not
+under-coverage.
 
 ### WP7 — Claims and docs
 

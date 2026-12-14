@@ -1142,6 +1142,15 @@ linear fill matches the external reference (see
 `docs/milestone_9_walkthrough.md`). Frozen M3 / M7.5 linear numbers stay
 as they are.
 
+WP5 writes `artifacts/m9/literature/` and `data/processed/m9_beijingair/`.
+The protocol is a train `StandardScaler` on 132 features, so `log1p` stays
+empty. Protocol masks are the BenchPOTS held-out masks, not `MaskComposer`
+masks. Prepare stores the train native mask as the protocol context
+mask, with the sentinel on hidden cells. Val and test native masks stay
+the dataset's own missingness. TimeFill training still draws the
+trainer's own mixed masks on top of that stored mask. The model and
+the trainer are unchanged.
+
 ## Banned behaviors
 
 - Writing into `artifacts/m2/`, `artifacts/m3/`, `artifacts/m7/`,

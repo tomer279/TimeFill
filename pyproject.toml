@@ -54,6 +54,13 @@ dev = [
 baselines = [
     "scikit-learn>=1.3",
 ]
+# BeijingAir literature protocol (M9 WP5). Tests skip when pypots is absent.
+literature = [
+    "pypots>=2.1",
+    "benchpots",
+    "pygrinder",
+    "tsdb",
+]
 # Optional CUDA install is platform-specific; see README (JAX docs).
 # Example (do not pin blindly): pip install -U "jax[cuda12]"
 
